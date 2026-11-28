@@ -1,0 +1,16 @@
+# client of mp-matchleave: leave the match on purpose, come back, press resume Ready
+waitfile BTClogs/host/host-ready.txt 300
+join 127.0.0.1
+waitlobby 120
+ready 420
+waitgame 300
+wait 25
+leave
+wait 10
+join 127.0.0.1
+waitgame 300
+resumeready 120
+mark back
+wait 30
+netstat
+quit

@@ -328,7 +328,7 @@ namespace BetterThanCastle
             {
                 User u = s.pendingReconnectUsers[i];
                 string name = PendingName(s, u);
-                if (s.continueWithout.Contains(name)) continue;
+                if (s.continueWithout.Contains(name) || s.leftOnPurpose.Contains(name)) continue;
                 blocking++;
                 if (sb == null) sb = new StringBuilder();
                 else sb.Append('\n');
@@ -606,6 +606,7 @@ namespace BetterThanCastle
             s.pendingReconnectUsers.Remove(user);
             string name = UserName(user);
             s.continueWithout.Remove(name);
+            s.leftOnPurpose.Remove(name);
             try
             {
                 // the old connection of this player may still be open (1 h transport timeout): close it
@@ -683,7 +684,18 @@ namespace BetterThanCastle
         {
             if (msg.conn == null) return;
             BtcLog.Info("Net", "Server: conn " + msg.conn.connectionId + " left (bye)");
-            if (InLobby(m) && !_byes.Contains(msg.conn.connectionId)) _byes.Add(msg.conn.connectionId);
+            if (InLobby(m)) { if (!_byes.Contains(msg.conn.connectionId)) _byes.Add(msg.conn.connectionId); return; }
+            // in a match the player is still kept for a rejoin (its User stays), but the game does not stop and wait for somebody
+            // who quit on purpose (the whole match used to sit in "X disconnected, waiting" until the host pressed Continue)
+            try
+            {
+                State s = Get(m);
+                string name = ResolvePlayerName(m, s, msg.conn);
+                if (string.IsNullOrEmpty(name) || s.leftOnPurpose.Contains(name)) return;
+                s.leftOnPurpose.Add(name);
+                BtcHud.Notice(T2(name + " left the match", name + " вышел из матча"), BtcReplayIcons.Cross, BtcHud.Warn);
+            }
+            catch (Exception e) { BtcLog.Warn("Net", "match bye: " + e.Message); }
         }
 
         private static void CloseByes(State s)

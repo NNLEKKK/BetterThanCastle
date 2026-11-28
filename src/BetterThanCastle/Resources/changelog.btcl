@@ -10,6 +10,9 @@
 # Optional 5th field "exp" = experimental (not verified in real games), shown as a badge.
 # Do not use the pipe character inside texts. Keep every entry on ONE line.
 
+@ 0.7.2c | 2026-11-28 | | Multiplayer Hotfixes 3
+= multiplayer | - | A player who leaves a match on purpose no longer pauses the game for everybody ("X disconnected, waiting"): the others see "X left the match" and play on, and the player can still come back into the match. A lost connection still pauses as before. | Игрок, который сам вышел из матча, больше не ставит всем паузу («X отключился, ждём»): остальные видят «X вышел из матча» и играют дальше, а игрок всё равно может вернуться в матч. При обрыве связи пауза остаётся как раньше.
+
 @ 0.7.2b | 2026-11-28 | | Multiplayer Hotfixes 2
 = multiplayer | - | Hosting after having been a client or spectator in the same game session: some objects (stones, crystals and others) no longer stay invisible to the other players. | Хост после того, как в том же запуске игры был клиентом или зрителем: часть объектов (камни, кристаллы и другие) больше не остаётся невидимой для остальных игроков.
 = multiplayer | - | Pause at the match start: a pause that arrived while a player was still loading no longer stops the load (stuck at 0 %), and the pause of a continued save no longer switches off a pause a player has just set. | Пауза на старте матча: пауза, пришедшая пока игрок ещё грузится, больше не останавливает загрузку (застревание на 0 %), а пауза продолжения сохранения больше не снимает паузу, которую только что поставил игрок.

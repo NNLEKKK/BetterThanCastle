@@ -65,6 +65,7 @@ namespace BetterThanCastle
             internal readonly Peer hostPeer = new Peer();                                  // client: the host
             internal readonly Dictionary<int, float> awaitingRejoin = new Dictionary<int, float>();   // host: new conn id -> connect time
             internal readonly HashSet<string> continueWithout = new HashSet<string>();     // host: names it chose not to wait for
+            internal readonly HashSet<string> leftOnPurpose = new HashSet<string>();       // host: players who left the match themselves (bye): kept for a rejoin, never waited for
             internal float lastTickRt = -1f;
             internal float frameMax;
             internal float ownStallAt = -100f;
@@ -243,7 +244,7 @@ namespace BetterThanCastle
             if (clearClientHeartbeat) ResetPeer(s.hostPeer);
             s.connectionDegraded = false;
             s.recoveryDrainScheduled = false;
-            if (clearPending) { s.reconnectRecoveryInProgress = false; s.pendingReconnectUsers.Clear(); s.continueWithout.Clear(); }
+            if (clearPending) { s.reconnectRecoveryInProgress = false; s.pendingReconnectUsers.Clear(); s.continueWithout.Clear(); s.leftOnPurpose.Clear(); }
             s.hostHard = false;
             s.hardText = null;
             ReleaseHard(s);
@@ -315,6 +316,7 @@ namespace BetterThanCastle
             s.peers.Clear();
             s.awaitingRejoin.Clear();
             s.continueWithout.Clear();
+            s.leftOnPurpose.Clear();
             s.connectionDegraded = false;
             s.recoveryDrainScheduled = false;
             s.pendingReconnectUsers.Clear();
@@ -599,7 +601,7 @@ namespace BetterThanCastle
             string cached;
             if (s.cachedPlayerNameByConnectionId.TryGetValue(conn.connectionId, out cached) && !string.IsNullOrEmpty(cached) && (string.IsNullOrEmpty(name) || name == "Player")) name = cached;
             s.droppedNames[user.GetInstanceID()] = name;
-            BtcHud.Notice(BtcReplayUI.T(name + " lost connection", name + " потерял связь"), BtcReplayIcons.Cross, BtcHud.Warn);
+            if (!s.leftOnPurpose.Contains(name)) BtcHud.Notice(BtcReplayUI.T(name + " lost connection", name + " потерял связь"), BtcReplayIcons.Cross, BtcHud.Warn);
             if (!s.pendingReconnectUsers.Contains(user)) s.pendingReconnectUsers.Add(user);
             s.peers.Remove(conn.connectionId);
             s.awaitingRejoin.Remove(conn.connectionId);

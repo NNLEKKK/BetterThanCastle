@@ -1,0 +1,16 @@
+# 2026-11-28: a player who leaves a match on purpose (bye) must not put the host on a link pause; rejoin still works.
+host default conquest
+waitclients 1 300
+wait 3
+startmatch 180
+waitgame 300
+mark ingame
+wait 45
+netstat
+wait 30
+netstat
+users
+wait 60
+netstat
+users
+quit
