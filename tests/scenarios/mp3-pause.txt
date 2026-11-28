@@ -1,0 +1,20 @@
+# mp5-pause with 2 clients: a pause set while clients load must not stall their load (2026-11-28 pause hold fix).
+# host while clients still load must not stall their load (client keeps it "held" until its level is live). <= 10 min.
+host default conquest
+gameplay gen.maxp=6
+netcap
+waitclients 2 300
+vpause
+netstat
+wait 3
+startmatch 180
+waitgame 300
+vpause
+mark ingame
+netstat
+wait 60
+netstat
+vpause
+wait 60
+netstat
+quit

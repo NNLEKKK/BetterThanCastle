@@ -196,7 +196,8 @@ namespace BetterThanCastle
                 {
                     _pauseTries++;
                     UNetManager m = NetworkManager.singleton as UNetManager;
-                    if (m != null) { BtcNetManager.RequestVoluntaryPauseToggle(m); _pausedByUs = BtcNetManager.VoluntaryPauseActive; }
+                    // set, never toggle: a toggle could release a pause a player had just set
+                    if (m != null) { BtcNetManager.MoviePause(true, BtcNetManager.MovieHostConn, m.LocalPlayerName); _pausedByUs = BtcNetManager.VoluntaryPauseByHost; }
                 }
                 if (now >= _nextPrune)
                 {
@@ -314,7 +315,8 @@ namespace BetterThanCastle
             try
             {
                 UNetManager m = NetworkManager.singleton as UNetManager;
-                if (m != null && BtcNetManager.VoluntaryPauseActive) BtcNetManager.RequestVoluntaryPauseToggle(m);
+                // only our own (host-owned) pause: a pause a client set meanwhile stays
+                if (m != null && BtcNetManager.VoluntaryPauseByHost) BtcNetManager.MoviePause(false, BtcNetManager.MovieHostConn, null);
             }
             catch (Exception e) { BtcLog.Error("Timer", "release pause: " + e); }
         }

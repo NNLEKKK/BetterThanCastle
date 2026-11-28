@@ -764,6 +764,9 @@ namespace BetterThanCastle
             s.voluntaryPauseActive = pause;
             s.voluntaryPauseOwnerConnectionId = pause ? ownerConnectionId : NoVoluntaryPauseOwner;
             s.voluntaryPauseOwnerName = pause ? ownerName : null;
+            // the hold flag is refreshed by the link tick only every 0.25 s: a pause that arrived in between used a stale "live"
+            // value and froze a client that had just started loading (load loops wait on scaled time: stuck at 0%)
+            s.pauseHeld = InLobby(m) || SelfLoading(m, s);
             RecomputeEffectivePause(s);
         }
 
@@ -943,6 +946,8 @@ namespace BetterThanCastle
                 s.loadingLevelStartTime = Time.unscaledTime;
                 s.levelLiveAt = float.MaxValue;
                 s.wasLive = false;
+                s.pauseHeld = true;   // from this moment on, a pause must not freeze our load
+                RecomputeEffectivePause(s);
                 GameSignals.Once(GameSignals.LevelReady, delegate { s.levelLiveAt = Time.unscaledTime; }, null);
                 if (s.voluntaryPauseActive)
                 {
@@ -1385,6 +1390,16 @@ namespace BetterThanCastle
             {
                 State s = Peek(Current);
                 return BtcNetworkGate.Enabled && s != null && s.voluntaryPauseActive;
+            }
+        }
+
+        /// <summary>Host: the voluntary pause belongs to the host itself (the timer's resume pause), not to a client.</summary>
+        internal static bool VoluntaryPauseByHost
+        {
+            get
+            {
+                State s = Peek(Current);
+                return BtcNetworkGate.Enabled && s != null && s.voluntaryPauseActive && s.voluntaryPauseOwnerConnectionId == HostOwnerId;
             }
         }
 

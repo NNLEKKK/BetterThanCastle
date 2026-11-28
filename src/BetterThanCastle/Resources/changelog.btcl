@@ -10,6 +10,11 @@
 # Optional 5th field "exp" = experimental (not verified in real games), shown as a badge.
 # Do not use the pipe character inside texts. Keep every entry on ONE line.
 
+@ 0.7.2b | 2026-11-28 | | Multiplayer Hotfixes 2
+= multiplayer | - | Hosting after having been a client or spectator in the same game session: some objects (stones, crystals and others) no longer stay invisible to the other players. | Хост после того, как в том же запуске игры был клиентом или зрителем: часть объектов (камни, кристаллы и другие) больше не остаётся невидимой для остальных игроков.
+= multiplayer | - | Pause at the match start: a pause that arrived while a player was still loading no longer stops the load (stuck at 0 %), and the pause of a continued save no longer switches off a pause a player has just set. | Пауза на старте матча: пауза, пришедшая пока игрок ещё грузится, больше не останавливает загрузку (застревание на 0 %), а пауза продолжения сохранения больше не снимает паузу, которую только что поставил игрок.
+= multiplayer | - | Match start: an error of a player who had left the lobby no longer stops other parts of the game from setting up the new map. | Начало матча: ошибка игрока, вышедшего из лобби, больше не мешает остальной игре подготовить новую карту.
+
 @ 0.7.2a | 2026-11-28 | | Multiplayer Hotfixes
 = multiplayer | - | Joining from the Online tab no longer fails with "0.0.0.0 ... unspecified addresses" (the vanilla waiting window connected a second time to the empty custom-server address). | Вход через вкладку «Онлайн» больше не падает с ошибкой «0.0.0.0 ... unspecified addresses» (ванильное окно ожидания подключалось второй раз к пустому адресу своего сервера).
 = multiplayer | - | After leaving a lobby and joining again, the next match could start without factions on the client: stockpiles and other buildings did not respond, nothing could be taken from them. Also the cause of some crashes and failed joins after leaving a lobby. | После выхода из лобби и повторного захода следующий матч мог начаться у клиента без фракций: склады и другие постройки не отвечали, с них ничего нельзя было взять. Это же вызывало часть вылетов и неудачных заходов после выхода из лобби.
