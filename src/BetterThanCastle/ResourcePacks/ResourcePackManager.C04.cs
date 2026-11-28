@@ -1463,8 +1463,8 @@ public partial class ResourcePackManager : MonoBehaviour
 		if (flag33)
 		{
 			GUI.color = Color.white;
-			GUI.DrawTexture(rect, this.svTex);
-			GUI.DrawTexture(rect2, this.hueTex);
+			BtcImg.Draw(rect, this.svTex);
+			BtcImg.Draw(rect2, this.hueTex);
 			float num5 = rect.x + this.pickS * rect.width;
 			float num6 = rect.y + (1f - this.pickV) * rect.height;
 			GUI.color = Color.black;

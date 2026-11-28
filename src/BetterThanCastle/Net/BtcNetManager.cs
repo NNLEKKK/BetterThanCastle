@@ -258,6 +258,7 @@ namespace BetterThanCastle
             if (s == null) return;
             if (s.reconnectRecoveryInProgress) BtcLog.Warn("Net", "Disconnect() during a reconnect, caller: " + Caller());
             AnnounceSessionEnd(m);
+            SayBye(m);
             if (s.clientReconnectCoroutine != null)
             {
                 m.StopCoroutine(s.clientReconnectCoroutine);
@@ -324,6 +325,7 @@ namespace BetterThanCastle
             RegisterPingHandler(m);
             RegisterVoluntaryPauseHandlers(m, null);
             RegisterServerHandler(MsgRejoin, delegate(NetworkMessage msg) { OnRejoinReceived(m, msg); });
+            RegisterServerHandler(MsgSessionEnd, delegate(NetworkMessage msg) { OnClientBye(m, msg); });
             s.bcSession = true;
             s.clientsCanVoluntaryPause = true;
             if (s.voluntaryPauseActive) SetVoluntaryPause(m, s, false, NoVoluntaryPauseOwner, null);
@@ -334,7 +336,7 @@ namespace BetterThanCastle
             BtcPosNet.OnServerStarted(m);
             BtcSoundNet.OnServerStarted(m);
             BtcOwnTransport.OnServerStarted(m);
-            BtcLog.Info("Net", "BetterConnection v2 server session started (handlers 64,70-74,111 registered)");
+            BtcLog.Info("Net", "BetterConnection v2 server session started (handlers 64,70-74,110,111 registered)");
         }
 
         /// <summary>NetworkLobbyManager.OnStartClient postfix for a UNetManager (BC ON).</summary>
@@ -1784,7 +1786,8 @@ namespace BetterThanCastle
         private void OnApplicationQuit()
         {
             // the host closing the game is a deliberate end too: clients go to the menu instead of reconnecting forever
-            try { if (_mgr != null) BtcNetManager.AnnounceSessionEnd(_mgr); } catch (Exception) { }
+            try { if (_mgr != null) { BtcNetManager.AnnounceSessionEnd(_mgr); BtcNetManager.SayBye(_mgr); } } catch (Exception) { }
+            try { BtcLifeStats.Flush(); } catch (Exception) { }
         }
 
         private void OnDestroy()

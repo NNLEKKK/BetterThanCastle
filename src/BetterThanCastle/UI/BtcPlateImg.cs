@@ -1673,7 +1673,7 @@ public static class BtcPlateImg
 		if (flag3)
 		{
 			BtcPlateImg._local.used = Time.unscaledTime;
-			GUI.DrawTexture(new Rect(x + 2f, y + 2f, w - 4f, num2 - 4f), BtcPlateImg._local.tex, ScaleMode.ScaleToFit, true);
+			BtcImg.Draw(new Rect(x + 2f, y + 2f, w - 4f, num2 - 4f), BtcPlateImg._local.tex, ScaleMode.ScaleToFit, true);
 		}
 		y += num2 + gap * 0.5f;
 		GUI.Label(new Rect(x, y, w, row * 2f), BtcPlateImg._status, label);

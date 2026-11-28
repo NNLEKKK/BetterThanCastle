@@ -301,7 +301,7 @@ namespace BetterThanCastle
                     Texture2D atex = null; List<float[]> amarks = null;
                     bool altPv = e.alt && BtcSymmetry.AltPreview(mode, sx, sz, out atex, out amarks);
                     if (!altPv) { atex = null; amarks = null; }
-                    GUI.DrawTexture(pos, altPv ? atex : tex, ScaleMode.StretchToFill, true);
+                    BtcImg.Draw(pos, altPv ? atex : tex, ScaleMode.StretchToFill, true);
                     if (!altPv) SymDim(mode, BtcSymmetry.Keep, pos, ax, ay);
                     List<float[]> shownMarks = altPv ? amarks : marks;
                     for (int j = 0; j < shownMarks.Count; j++)

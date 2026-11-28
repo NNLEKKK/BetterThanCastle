@@ -188,7 +188,7 @@ namespace BetterThanCastle
             Rect tr = s.textureRect;
             Color old = GUI.color;
             GUI.color = Color.white;
-            GUI.DrawTextureWithTexCoords(r, t, new Rect(tr.x / t.width, tr.y / t.height, tr.width / t.width, tr.height / t.height));
+            BtcImg.DrawUv(r, t, new Rect(tr.x / t.width, tr.y / t.height, tr.width / t.width, tr.height / t.height));
             GUI.color = old;
         }
 

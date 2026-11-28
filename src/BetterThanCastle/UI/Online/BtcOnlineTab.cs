@@ -277,7 +277,7 @@ namespace BetterThanCastle
             Rect ar = new Rect(r.x + fs * 0.7f, r.y + (h - avs) * 0.5f, avs, avs);
             BtcReplayUI.Fill(ar, new Color(0.15f, 0.15f, 0.16f, 1f));
             Texture2D tex = BtcPresence.AvatarOf(av);
-            if (tex != null) { Color oc = GUI.color; if (!online) GUI.color = new Color(1f, 1f, 1f, 0.45f); GUI.DrawTexture(ar, tex, ScaleMode.ScaleAndCrop, true); GUI.color = oc; }
+            if (tex != null) { Color oc = GUI.color; if (!online) GUI.color = new Color(1f, 1f, 1f, 0.45f); BtcImg.Draw(ar, tex, ScaleMode.ScaleAndCrop, true); GUI.color = oc; }
             else BtcReplayIcons.Glyph(p != null && p.NoMod ? BtcReplayIcons.Ghost : BtcReplayIcons.Group, new Rect(ar.x + avs * 0.2f, ar.y + avs * 0.2f, avs * 0.6f, avs * 0.6f), new Color(1f, 1f, 1f, 0.3f));
             if (online) BtcReplayUI.Fill(new Rect(ar.xMax - fs * 0.7f, ar.yMax - fs * 0.7f, fs * 0.7f, fs * 0.7f), sc);   // status dot
 

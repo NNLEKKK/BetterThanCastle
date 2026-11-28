@@ -53,6 +53,7 @@ public static class BtcQol
 		BtcNoSkip.AddRows();
 		BtcInstantOrders.AddRows();
 		BtcBetterPaths.AddRows();
+		BtcFastPath.AddRows();
 		BtcStraightPaths.AddRows();
 		BtcEarlyDetour.AddRows();
 		BtcLegsRecovery.AddRows();

@@ -107,7 +107,7 @@ namespace BetterThanCastle
                 if (e.type == EventType.Repaint)
                 {
                     BtcSymmetry.Line(r, new Color(0.08f, 0.08f, 0.08f, 1f), old);
-                    GUI.DrawTexture(r, tex, ScaleMode.StretchToFill, true);
+                    BtcImg.Draw(r, tex, ScaleMode.StretchToFill, true);
                     for (int i = 0; i < marks.Count; i++)
                     {
                         float[] mk = marks[i];

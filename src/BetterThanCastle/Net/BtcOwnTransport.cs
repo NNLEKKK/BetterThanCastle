@@ -33,6 +33,9 @@ namespace BetterThanCastle
         private const float ProbeEvery = 1f;
         private const int RtoMinMs = 40, RtoMaxMs = 1000;
         private const int ResendsPerTick = 64;
+        // packets per link per frame (new + resent): when a link comes back after an outage everything queued went out in ONE frame
+        // (up to 512 chunks per lane), a weak line dropped most of the burst and the recovery took many resend rounds
+        private const int FrameBudget = 128;
         private const int Reliable = 0, Unreliable = 1;
 
 #if DEV
@@ -82,6 +85,7 @@ namespace BetterThanCastle
         private sealed class Link
         {
             internal NetworkConnection Conn;
+            internal bool Server;                   // made by the host side (else by the client): only valid in that session
             internal bool SendOn, RecvOn;           // sending through lanes / peer switched (deliver lane data)
             internal bool SwitchPending;            // send marker 130 when channel 0 is idle, then switch
             internal bool MarkerSent;
@@ -93,6 +97,7 @@ namespace BetterThanCastle
             internal int EchoTs, EchoAt;            // last frame stamp from the peer and when it arrived
             internal int Srtt = 100, Rttvar = 50;
             internal long BytesOut, BytesIn, Resent, Frames;
+            internal int BudgetFrame = -1, Budget;
             internal Link() { for (int i = 0; i < Lanes; i++) { Out[i] = new OutLane(); In[i] = new InLane(); } }
             internal bool Silent { get { return Time.realtimeSinceStartup - LastHeard > SilentAfter; } }
             internal int Rto { get { int r = Srtt + 4 * Rttvar; return r < RtoMinMs ? RtoMinMs : (r > RtoMaxMs ? RtoMaxMs : r); } }
@@ -197,7 +202,7 @@ namespace BetterThanCastle
         {
             Link l;
             if (Links.TryGetValue(c, out l)) return l;
-            l = new Link { Conn = c, LastHeard = Time.realtimeSinceStartup };
+            l = new Link { Conn = c, Server = NetworkServer.active, LastHeard = Time.realtimeSinceStartup };
             Links[c] = l;
             LinkList.Add(l);
             return l;
@@ -309,27 +314,29 @@ namespace BetterThanCastle
             bool silent = l.Silent;
             int now = Ms;
             int budget = ResendsPerTick;
+            if (l.BudgetFrame != Time.frameCount) { l.BudgetFrame = Time.frameCount; l.Budget = FrameBudget; }
             for (int li = 0; li < Lanes; li++)
             {
                 OutLane o = l.Out[li];
                 if (!silent)
                 {
                     int rto = l.Rto;
-                    for (int i = 0; i < o.Flight.Count && budget > 0; i++)
+                    for (int i = 0; i < o.Flight.Count && budget > 0 && l.Budget > 0; i++)
                     {
                         Chunk k = o.Flight[i];
                         if (k.Acked || now - k.SentAt < rto * (k.Sends > 3 ? 2 : 1)) continue;
-                        if (SendChunk(l, li, k, now)) { l.Resent++; budget--; } else return;
+                        if (SendChunk(l, li, k, now)) { l.Resent++; budget--; l.Budget--; } else return;
                     }
                 }
                 int off = 0;
-                while (o.Len - off > 0 && o.Flight.Count < Window && !silent)
+                while (o.Len - off > 0 && o.Flight.Count < Window && !silent && l.Budget > 0)
                 {
                     int n = Math.Min(ChunkMax, o.Len - off);
                     Chunk k = new Chunk { Seq = o.NextSeq++, Data = new byte[n], Len = n };
                     Buffer.BlockCopy(o.Buf, off, k.Data, 0, n);
                     off += n;
                     o.Flight.Add(k);
+                    l.Budget--;
                     if (!SendChunk(l, li, k, now)) { k.SentAt = now - RtoMaxMs; break; }   // transport full: the resend loop retries
                 }
                 if (off > 0)
@@ -388,6 +395,7 @@ namespace BetterThanCastle
 #if DEV
             if (Time.realtimeSinceStartup < DevBlackholeUntil) return true;   // lab: frame "sent" into the void
 #endif
+            if (!NetworkTransport.IsStarted) return false;
             int size = len - 4;
             Frame[0] = (byte)size; Frame[1] = (byte)(size >> 8);
             Frame[2] = (byte)MsgFrame; Frame[3] = (byte)(MsgFrame >> 8);
@@ -552,7 +560,7 @@ namespace BetterThanCastle
             for (int i = LinkList.Count - 1; i >= 0; i--)
             {
                 Link l = LinkList[i];
-                if (l.Conn == null || !l.Conn.isConnected || (NetworkServer.active && !NetworkServer.connections.Contains(l.Conn)))
+                if (!Alive(l))
                 {
                     BtcLog.Info("OwnNet", "link closed (" + (l.Conn != null ? "conn " + l.Conn.connectionId : "null") + ")");
                     LinkList.RemoveAt(i);
@@ -586,6 +594,40 @@ namespace BetterThanCastle
                     }
                 _statAt = now + 30f;
             }
+        }
+
+        /// <summary>The link still belongs to a running session. A link left over from an ended session kept probing a closed
+        /// LLAPI host id ("host id out of bound" spam), and once the transport was restarted for a new lobby the send crashed the game
+        /// natively (access violation in NetworkTransport.Send, crash log 2026-11-28).</summary>
+        private static bool Alive(Link l)
+        {
+            NetworkConnection c = l.Conn;
+            if (c == null || !c.isConnected || c.hostId < 0 || !NetworkTransport.IsStarted) return false;
+            if (l.Server) return NetworkServer.active && NetworkServer.connections.Contains(c);
+            if (NetworkServer.active) return false;
+            NetworkClient nc = UNetManager.instance != null ? UNetManager.instance.LocalNetworkClient : null;
+            return nc != null && nc.connection == c;
+        }
+
+        /// <summary>Goodbye (session end, leave, kick): the link closes right after this, so there are no later resends. Chunk
+        /// everything queued now and send every unacked chunk twice more.</summary>
+        internal static void Flush(NetworkConnection c)
+        {
+            Link l;
+            if (c == null || LinkList.Count == 0 || !Links.TryGetValue(c, out l) || !l.SendOn || !Alive(l)) return;
+            try
+            {
+                Pump(l);
+                int now = Ms;
+                for (int rep = 0; rep < 2; rep++)
+                    for (int li = 0; li < Lanes; li++)
+                    {
+                        List<Chunk> f = l.Out[li].Flight;
+                        for (int i = 0; i < f.Count; i++)
+                            if (!f[i].Acked && !SendChunk(l, li, f[i], now)) return;
+                    }
+            }
+            catch (Exception e) { BtcLog.Warn("OwnNet", "flush: " + e.Message); }
         }
 
         /// <summary>Silent peer: one frame per second (the oldest unacked chunk, or acks only) to find out when it is back.</summary>

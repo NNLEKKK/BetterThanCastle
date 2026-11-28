@@ -45,7 +45,7 @@ namespace BetterThanCastle
                 Rect ar = new Rect(card.x + fs * 0.5f, card.y + fs * 0.5f, big, big);
                 BtcReplayUI.Fill(ar, new Color(0f, 0f, 0f, 0.4f));
                 Texture2D tex = BtcAvatar.LocalTex;
-                if (tex != null) GUI.DrawTexture(new Rect(ar.x + 2f, ar.y + 2f, ar.width - 4f, ar.height - 4f), tex, ScaleMode.ScaleToFit, true);
+                if (tex != null) BtcImg.Draw(new Rect(ar.x + 2f, ar.y + 2f, ar.width - 4f, ar.height - 4f), tex, ScaleMode.ScaleToFit, true);
                 else BtcReplayIcons.Glyph(BtcReplayIcons.Group, new Rect(ar.x + big * 0.25f, ar.y + big * 0.25f, big * 0.5f, big * 0.5f), new Color(1f, 1f, 1f, 0.25f));
                 float tx = ar.xMax + fs;
                 Txt(new Rect(tx, card.y + fs * 0.5f, card.xMax - tx - fs, fs * 2f), cur.Length == 0 ? Tt("Steam avatar (no custom picture)", "Аватар Steam (своей картинки нет)") : cur, _ttl, Color.white);

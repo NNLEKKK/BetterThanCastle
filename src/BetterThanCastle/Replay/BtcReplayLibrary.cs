@@ -601,7 +601,7 @@ namespace BetterThanCastle
         {
             BtcReplayUI.Fill(t, new Color(0.06f, 0.08f, 0.1f, 1f));
             Texture2D tex = BtcReplayPreview.Get(d);
-            if (tex != null) { if (Event.current.type == EventType.Repaint) GUI.DrawTexture(t, tex, ScaleMode.ScaleAndCrop, false); }
+            if (tex != null) { if (Event.current.type == EventType.Repaint) BtcImg.Draw(t, tex, ScaleMode.ScaleAndCrop, false); }
             else BtcReplayIcons.Glyph(BtcReplayIcons.Map, new Rect(t.center.x - fs * 0.8f, t.center.y - fs * 0.8f, fs * 1.6f, fs * 1.6f), new Color(1f, 1f, 1f, 0.12f));
             if (d.Error != null || !d.Complete || d.SnapBytes <= 0) BtcReplayUI.Fill(t, new Color(0.35f, 0f, 0f, 0.35f));
         }

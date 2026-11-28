@@ -192,7 +192,7 @@ namespace BetterThanCastle
                 float dim = 1f - d.idm * 0.05f;
                 Color oc = GUI.color;
                 GUI.color = new Color(dim, dim, dim, d.io / 20f);
-                GUI.DrawTextureWithTexCoords(plate, img.tex, CoverUv(img.w, img.h, plate.width / Mathf.Max(1f, plate.height), d.im == 2));
+                BtcImg.DrawUv(plate, img.tex, CoverUv(img.w, img.h, plate.width / Mathf.Max(1f, plate.height), d.im == 2));
                 GUI.color = oc;
             }
             float f = k * d.asz / 20f * PlateK(d);
@@ -200,7 +200,7 @@ namespace BetterThanCastle
             float pl = plate.x + (G.AvPx + (d.ax * 2 - 120)) * k - G.AvPivX * pw, pt = plate.y + (G.AvPy - (d.ay * 2 - 120)) * k - (1f - G.AvPivY) * ph2;
             avRect = new Rect(pl + G.VisX0 * pw, pt + G.VisY0 * ph2, (G.VisX1 - G.VisX0) * pw, (G.VisY1 - G.VisY0) * ph2);
             Box(avRect, new Color(0.15f, 0.15f, 0.15f, 1f), px);
-            if (avatar != null) GUI.DrawTexture(new Rect(avRect.x + 1f, avRect.y + 1f, avRect.width - 2f, avRect.height - 2f), avatar, ScaleMode.ScaleToFit, true);
+            if (avatar != null) BtcImg.Draw(new Rect(avRect.x + 1f, avRect.y + 1f, avRect.width - 2f, avRect.height - 2f), avatar, ScaleMode.ScaleToFit, true);
 
             if (_pvStyle == null)
             {

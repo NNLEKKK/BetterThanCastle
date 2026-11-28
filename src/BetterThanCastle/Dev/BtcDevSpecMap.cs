@@ -22,6 +22,11 @@ namespace BetterThanCastle.Dev
                 User lu = User.LocalUser;
                 BtcLog.Info("MmDump", "showsMinimap=" + UIGameObserver.ShowsMinimap + " terrainReady=" + GameSignals.Received<Action>(GameSignals.TerrainReady)
                     + " faction=" + (lu != null && lu.faction != null ? lu.faction.name + "/spec=" + (lu.faction == Faction.Spectator) : "none"));
+                int labors = UnityEngine.Object.FindObjectsOfType<Brix.Game.AI.Labor>().Length, circles = UnityEngine.Object.FindObjectsOfType<SelectionCircle>().Length;
+                BtcLog.Info("MmDump", "observers own=" + (UIGameObserver.bricktrons != null ? UIGameObserver.bricktrons.CheckCreation().Count : -1)
+                    + " allied=" + (UIGameObserver.alliedBricktrons != null ? UIGameObserver.alliedBricktrons.CheckCreation().Count : -1)
+                    + " enemy=" + (UIGameObserver.enemyBricktrons != null ? UIGameObserver.enemyBricktrons.CheckCreation().Count : -1)
+                    + " labors=" + labors + " circles=" + circles);
                 MiniMap[] all = Resources.FindObjectsOfTypeAll<MiniMap>();
                 for (int i = 0; i < all.Length; i++)
                 {

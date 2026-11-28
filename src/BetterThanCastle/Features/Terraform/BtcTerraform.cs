@@ -544,6 +544,7 @@ namespace BetterThanCastle
                         Pending(e.S, out digLeft, out allLeft);
                         LandscapeProject lp = e.Go.GetComponent<LandscapeProject>();
                         if (allLeft == 0 && lp != null && lp.CrewCount() == 0) lp.CheckForAutoDelete();
+                        if (lp != null) BetterThanCastle.Patches.TerraformRunaway.Check(lp, e.S);
                     }
                     if (dead && (e.Go != null || NetworkServer.active)) _tmp.Add(kv.Key);
                 }

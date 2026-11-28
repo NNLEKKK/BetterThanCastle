@@ -186,6 +186,47 @@ namespace BetterThanCastle.Dev
                 case "ohead": BtcDevOverhead.Cmd(p); break;
                 case "nrec": BtcDevRecorder.Cmd(p); break;
                 case "mc": BtcDevMultiCam.Cmd(p); break;
+                case "mapstest":
+                    {
+                        // lab maps-pick: the vanilla "change map" must open the Maps tab; then pick catalog entry n (new games only)
+                        Brix.UI.Builder.Menu.LobbyMenu.ToggleMapLibrary();
+                        BtcLog.Info("MapsDev", "after toggle: library=" + Brix.UI.Builder.Menu.LobbyMenu.IsMapLibrary + " tab=" + BtcMenu.CurrentId + " catalog=" + BtcMapCatalog.All.Count + " canApply=" + BtcMapCatalog.CanApply);
+                        int want = (int)F(p, 1, 1f), seen = 0;
+                        foreach (BtcMapCatalog.Entry en in BtcMapCatalog.All)
+                        {
+                            if (en.Save || BtcMapCatalog.IsCurrent(en)) continue;
+                            if (++seen < want) continue;
+                            bool ok = BtcMapCatalog.Apply(en);
+                            BtcLog.Info("MapsDev", "apply " + en.Key + " ok=" + ok + " map now=" + (GameParam.Map != null ? GameParam.Map.codename : "null") + " mode=" + (GameParam.Gamemode != null ? GameParam.Gamemode.codename : "null"));
+                            break;
+                        }
+                        break;
+                    }
+                case "mapsthumbs":
+                    {
+                        int th = 0, hm = 0, asked = 0;
+                        foreach (BtcMapCatalog.Entry en in BtcMapCatalog.All) { if (en.ThumbTex != null) th++; if (en.HeightTex != null) hm++; if (en.ThumbAsked || en.HeightAsked) asked++; }
+                        BtcLog.Info("MapsDev", "previews: thumbnails=" + th + " heightmaps=" + hm + " asked=" + asked + " of " + BtcMapCatalog.All.Count + " menuTab=" + BtcMenu.CurrentId);
+                        break;
+                    }
+                case "mapsrename":
+                    {
+                        BtcMapCatalog.Ensure();
+                        BtcMapCatalog.Entry s0 = null;
+                        foreach (BtcMapCatalog.Entry en in BtcMapCatalog.All) if (en.Save) { s0 = en; break; }
+                        if (s0 == null) { BtcLog.Info("MapsDev", "rename: no saved game"); break; }
+                        string key = s0.Key, was = s0.Name;
+                        bool ok = BtcMapCatalog.Rename(s0, was + " devtest");
+                        BtcMapCatalog.Load(true);
+                        BtcMapCatalog.Entry s1 = BtcMapCatalog.Get(key);
+                        BtcLog.Info("MapsDev", "rename ok=" + ok + " reread=" + (s1 != null ? s1.Name : "missing"));
+                        if (s1 != null) BtcMapCatalog.Rename(s1, was);
+                        BtcMapCatalog.Load(true);
+                        s1 = BtcMapCatalog.Get(key);
+                        BtcLog.Info("MapsDev", "rename back=" + (s1 != null ? s1.Name : "missing") + " (was " + was + ")");
+                        break;
+                    }
+                case "mapname": BtcLog.Info("MapsDev", "map=" + (GameParam.Map != null ? GameParam.Map.codename : "null") + " mode=" + (GameParam.Gamemode != null ? GameParam.Gamemode.codename : "null")); break;
                 case "tabtest":
                     {
                         int tt = (int)F(p, 1, 0f);

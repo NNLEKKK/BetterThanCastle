@@ -1,0 +1,16 @@
+# Maps tab (BtcMapsTab): the host's vanilla "change map" opens the mod tab, a pick through the mod catalog reaches the client.
+host default conquest
+waitclients 1 200
+wait 5
+mapname
+mapsthumbs
+mapstest 2
+wait 6
+mapname
+mapsthumbs
+mapstest 3
+wait 6
+mapname
+mapsthumbs
+wait 10
+quit

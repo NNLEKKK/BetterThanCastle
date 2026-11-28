@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -632,7 +632,7 @@ public partial class ResourcePackManager : MonoBehaviour
 		}
 	}
 
-	internal static readonly int[] TabOrder = { 0, 1, 2, 3, 4, 11, 5, 6, 7, 8, 14, 9, 10, 12, 13, 15, 16 };
+	internal static readonly int[] TabOrder = { 0, 1, 2, 3, 4, 17, 11, 5, 6, 7, 8, 14, 9, 10, 12, 13, 15, 16 };
 
 	private int[] tabIds = new int[0];
 
@@ -661,7 +661,8 @@ public partial class ResourcePackManager : MonoBehaviour
 				BtcReplayUI.T("Notifications", "Уведомления"),
 				BtcReplayUI.T("Performance", "Производительность"),
 				BtcReplayUI.T("General", "Общее"),
-				BtcReplayUI.T("Online", "Онлайн")
+				BtcReplayUI.T("Online", "Онлайн"),
+				BtcReplayUI.T("Maps", "Карты")
 		};
 		int num = BtcReplay.FeatureOn ? this.tabNames.Length : (this.tabNames.Length - 1);
 		this.tabIds = new int[num];
@@ -741,7 +742,7 @@ public partial class ResourcePackManager : MonoBehaviour
 			this.pickNum = false;
 			this.pickExtra = 0;
 			int lastTab = BtcMenuState.Int("tab", 0);   // reopen where the menu was closed
-			if (lastTab > 0 && lastTab <= 15 && ResourcePackManager.TabEnabledFn(lastTab)) this.SelectTab(lastTab);
+			if (lastTab > 0 && lastTab <= 17 && ResourcePackManager.TabEnabledFn(lastTab)) this.SelectTab(lastTab);
 		}
 	}
 
@@ -941,7 +942,7 @@ public partial class ResourcePackManager : MonoBehaviour
 					GUI.color = color;
 				}
 				Rect rect2 = new Rect(rect.x + num4, rect.y + num9 + num4 * 0.5f, rect.width - num4 * 2f, num3);
-				int num11 = BtcMenu.CurrentId == 16 ? 16 : BtcMenu.CurrentId == 15 ? 15 : BtcMenu.CurrentId == 14 ? 14 : BtcMenu.CurrentId == 13 ? 13 : BtcMenu.CurrentId == 12 ? 12 : BtcMenu.CurrentId == 11 ? 11 : BtcChangelogTab.TabActive ? 10 : BtcReportTab.TabActive ? 9 : BtcDuelUI.TabActive ? 8 : BtcReplayUI.TabActive ? 7 : (BtcNick.TabActive ? 6 : (BtcShareUI.TabActive ? 5 : (BtcGameplayUI.TabActive ? 4 : (BtcHotkeysUI.TabActive ? 3 : (this.menuBc ? 2 : (this.menuHp ? 1 : 0))))));
+				int num11 = BtcMenu.CurrentId == 17 ? 17 : BtcMenu.CurrentId == 16 ? 16 : BtcMenu.CurrentId == 15 ? 15 : BtcMenu.CurrentId == 14 ? 14 : BtcMenu.CurrentId == 13 ? 13 : BtcMenu.CurrentId == 12 ? 12 : BtcMenu.CurrentId == 11 ? 11 : BtcChangelogTab.TabActive ? 10 : BtcReportTab.TabActive ? 9 : BtcDuelUI.TabActive ? 8 : BtcReplayUI.TabActive ? 7 : (BtcNick.TabActive ? 6 : (BtcShareUI.TabActive ? 5 : (BtcGameplayUI.TabActive ? 4 : (BtcHotkeysUI.TabActive ? 3 : (this.menuBc ? 2 : (this.menuHp ? 1 : 0))))));
 				BtcMenu.DrawHeader(rect, num, num11 >= 0 && num11 < this.tabNames.Length ? this.tabNames[num11] : "");
 				int railClick = BtcMenu.DrawRail(new Rect(0f, 0f, railW, (float)Screen.height), num, this.tabIds, this.tabNames, num11, ResourcePackManager.TabEnabledFn);
 				int cornerClick = BtcMenu.DrawCorner(rect, num, num11, this.tabNames);

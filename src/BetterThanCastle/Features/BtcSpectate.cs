@@ -4474,7 +4474,7 @@ public static class BtcSpectate
 		}
 	}
 
-	private static int ResyncOne(object obs, IEnumerable items)
+	internal static int ResyncOne(object obs, IEnumerable items)
 	{
 		bool flag = obs == null;
 		bool flag2 = flag;

@@ -987,7 +987,7 @@ namespace BetterThanCastle
             if (_boundsOk && _hm != null)
             {
                 Rect uv = new Rect(_bounds.min.x / 1024f, _bounds.min.z / 1024f, _bounds.size.x / 1024f, _bounds.size.z / 1024f);
-                GUI.DrawTextureWithTexCoords(map, _hm, uv);
+                BtcImg.DrawUv(map, _hm, uv);
             }
             if (s == null)
             {
@@ -1182,13 +1182,13 @@ namespace BetterThanCastle
             Color old = GUI.color;
             float al = old.a;
             GUI.color = new Color(1f, 1f, 1f, al);
-            GUI.DrawTexture(r, s.Out);
+            BtcImg.Draw(r, s.Out);
             Rect lr = new Rect(r.x, r.y, r.width * 0.5f, r.height);
             Rect rr = new Rect(r.x + r.width * 0.5f, r.y, r.width * 0.5f, r.height);
             GUI.color = new Color(a.r, a.g, a.b, al);
-            GUI.DrawTextureWithTexCoords(lr, s.L, new Rect(0f, 0f, 0.5f, 1f));
+            BtcImg.DrawUv(lr, s.L, new Rect(0f, 0f, 0.5f, 1f));
             GUI.color = new Color(b.r, b.g, b.b, al);
-            GUI.DrawTextureWithTexCoords(rr, s.R, new Rect(0.5f, 0f, 0.5f, 1f));
+            BtcImg.DrawUv(rr, s.R, new Rect(0.5f, 0f, 0.5f, 1f));
             GUI.color = old;
         }
 

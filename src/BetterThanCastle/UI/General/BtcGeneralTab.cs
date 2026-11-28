@@ -34,6 +34,33 @@ namespace BetterThanCastle
             BtcUndo.Push(Scope, Tt(en, ru), delegate { e.Value = on; });
         }
 
+        private static GUIStyle _sLabel, _sValue, _sDim;
+        private static int _sFs;
+
+        // read-only number row: label + dim hint left, the value in the accent colour right
+        private static void StatRow(ref float y, float w, int fs, string label, string value, string hint)
+        {
+            if (_sLabel == null || _sFs != fs)
+            {
+                _sFs = fs;
+                _sLabel = new GUIStyle(GUI.skin.label) { fontSize = fs, alignment = TextAnchor.MiddleLeft, wordWrap = false, clipping = TextClipping.Clip };
+                _sValue = new GUIStyle(_sLabel) { fontSize = Mathf.RoundToInt(fs * 1.25f), fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleRight };
+                _sDim = new GUIStyle(_sLabel) { fontSize = Mathf.Max(8, Mathf.RoundToInt(fs * 0.8f)) };
+            }
+            float pad = fs, h = fs * 3.2f;
+            Rect row = new Rect(pad, y, w - pad * 2f, h);
+            BtcSearchHarvest.Row(label, hint, row);
+            BtcReplayUI.Fill(row, new Color(1f, 1f, 1f, 0.03f));
+            float vw = fs * 7f;
+            _sLabel.normal.textColor = Color.white;
+            GUI.Label(new Rect(row.x + fs * 0.8f, row.y, row.width - vw - fs * 1.6f, fs * 2.1f), label, _sLabel);
+            _sDim.normal.textColor = new Color(1f, 1f, 1f, 0.5f);
+            GUI.Label(new Rect(row.x + fs * 0.8f, row.y + fs * 1.75f, row.width - fs * 1.6f, fs * 1.2f), hint, _sDim);
+            _sValue.normal.textColor = BtcMenu.Accent;
+            GUI.Label(new Rect(row.xMax - vw - fs * 0.8f, row.y, vw, fs * 2.1f), value, _sValue);
+            y += h + 3f;
+        }
+
         /// <summary>Link jump (tab:15:&lt;config key or fold&gt;): opens the fold of the row and pulses it.</summary>
         internal void Jump(string key)
         {
@@ -102,6 +129,18 @@ namespace BetterThanCastle
                     BtcUndo.Push(Scope, Tt("Translate mod elements in the game", "Переводить элементы мода в игре"), delegate { BtcMenuState.SetBool("lang:game", gameRu); });
                 }
                 BtcJump.Row(Scope, "langgame", new Rect(fs * 0.5f, yg, w - fs, y - yg));
+                y += fs * 0.5f;
+            }
+            if (BtcUi.Fold(ref y, w, fs, "gen:stats", Tt("Overall statistics", "Общая статистика"), 3))
+            {
+                BtcLifeStats.EnsureLoaded();
+                StatRow(ref y, w, fs, Tt("Time in matches", "Время в катках"), BtcLifeStats.Hours(BtcLifeStats.MatchSec),
+                    Tt("Inside loaded matches only: no menu, lobby, loading, replays or practice.", "Только внутри загруженных каток: без меню, лобби, загрузки, реплеев и тренировок."));
+                StatRow(ref y, w, fs, Tt("Time in multiplayer matches with real players", "Время в мультиплеерных катках с реальными игроками"), BtcLifeStats.Hours(BtcLifeStats.MpSec),
+                    Tt("Only while at least one other real player is in the match.", "Только пока в катке есть хотя бы один другой реальный игрок."));
+                StatRow(ref y, w, fs, Tt("Multiplayer matches with real players", "Мультиплеерных каток с реальными игроками"), BtcLifeStats.MpMatches.ToString(),
+                    Tt("A match counts after 60 s with another real player; a rejoin is the same match.", "Катка засчитывается после 60 с с другим реальным игроком; переподключение - та же катка."));
+                BtcUi.Note(ref y, w, fs, Tt("Counted since mod version 0.7.2.", "Считается с версии мода 0.7.2."));
                 y += fs * 0.5f;
             }
             if (BtcUi.Fold(ref y, w, fs, "gen:update", Tt("Updates", "Обновления"), 1))

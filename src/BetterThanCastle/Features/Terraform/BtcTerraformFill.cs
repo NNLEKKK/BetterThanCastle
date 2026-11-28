@@ -258,6 +258,8 @@ namespace BetterThanCastle
         // the bag is enough, else vanilla: the nearest source (vanilla Find, which also skips stones another worker reserved);
         // a few stones in the bag are enough when nothing else is found (vanilla fills the whole block with what the worker has).
         // No own "loose stone nearby" pickup any more: it ran whole crews into one stack and froze them (user 2026-11-28)
+        private const float StoneRange = 48f;
+
         private static Node Stones(Labor l, XYZ p, Job j)
         {
             if (Filled(p)) return Node.FailWork<Exceptions.VoxelHasBeenBuildOver>();
@@ -266,7 +268,9 @@ namespace BetterThanCastle
             if (have >= need) return Node.Empty;
             if (have > 0) return Node.Empty;
             GameObject far = l.Find(Adjectif.stones.Profile);
-            if (far == null || !l.recepteur.HasRoomFor(far)) { j.Stones = false; return Node.FailWork<Exceptions.CannotFindWhatINeedToPickUp>(); }
+            // vanilla takes the nearest stone the faction knows of, anywhere on the map (loose stones at the enemy base too)
+            if (far == null || !l.recepteur.HasRoomFor(far) || (far.transform.position - p.ToVector3()).sqrMagnitude > StoneRange * StoneRange)
+            { j.Stones = false; return Node.FailWork<Exceptions.CannotFindWhatINeedToPickUp>(); }
             return PickUpNode.FindAndPickUp(l, Adjectif.stones.Profile, 20);
         }
 

@@ -518,7 +518,7 @@ namespace BetterThanCastle
             if (s == null || s.texture == null) return;
             Texture2D t = s.texture;
             Rect tr = s.textureRect;
-            GUI.DrawTextureWithTexCoords(r, t, new Rect(tr.x / t.width, tr.y / t.height, tr.width / t.width, tr.height / t.height));
+            BtcImg.DrawUv(r, t, new Rect(tr.x / t.width, tr.y / t.height, tr.width / t.width, tr.height / t.height));
         }
 
         private static void DrawBar(Event e)

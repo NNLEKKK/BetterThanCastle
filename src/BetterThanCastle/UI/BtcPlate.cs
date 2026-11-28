@@ -1706,7 +1706,7 @@ public static partial class BtcPlate
 			float num6 = 1f - (float)data.idm * 0.05f;
 			Color color = GUI.color;
 			GUI.color = new Color(num6, num6, num6, (float)data.io / 20f);
-			GUI.DrawTextureWithTexCoords(rect, local.tex, BtcPlate.CoverUv(local.w, local.h, rect.width / Mathf.Max(1f, rect.height), data.im == 2));
+			BtcImg.DrawUv(rect, local.tex, BtcPlate.CoverUv(local.w, local.h, rect.width / Mathf.Max(1f, rect.height), data.im == 2));
 			GUI.color = color;
 		}
 		string text = "Nick";

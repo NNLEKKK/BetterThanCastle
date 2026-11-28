@@ -1,0 +1,5 @@
+# Maps tab: rename a saved game through its meta file, re-read it from disk, rename it back
+wait 5
+mapsrename
+wait 2
+quit

@@ -437,7 +437,7 @@ namespace BetterThanCastle
                 Rect ir = new Rect(r.x + fs * 0.5f, r.y + fs * 0.5f, cw - fs, cw - fs);
                 BtcReplayUI.Fill(ir, new Color(0f, 0f, 0f, 0.35f));
                 Texture2D t = Thumb(dir, files[i]);
-                if (t != null) GUI.DrawTexture(new Rect(ir.x + 1f, ir.y + 1f, ir.width - 2f, ir.height - 2f), t, ScaleMode.ScaleToFit, true);
+                if (t != null) BtcImg.Draw(new Rect(ir.x + 1f, ir.y + 1f, ir.width - 2f, ir.height - 2f), t, ScaleMode.ScaleToFit, true);
                 else BtcReplayIcons.Glyph(Path.GetExtension(files[i]).ToLowerInvariant() == ".gif" ? BtcReplayIcons.Gif : BtcReplayIcons.Image, new Rect(ir.x + ir.width * 0.25f, ir.y + ir.height * 0.25f, ir.width * 0.5f, ir.height * 0.5f), new Color(1f, 1f, 1f, 0.3f));
                 Txt(new Rect(r.x + 3f, ir.yMax, r.width - 6f, r.yMax - ir.yMax), Path.GetFileNameWithoutExtension(files[i]), _center, on ? Color.white : new Color(1f, 1f, 1f, 0.8f));
                 BtcReplayIcons.Hint(r, files[i]);

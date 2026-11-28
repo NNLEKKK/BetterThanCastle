@@ -408,7 +408,7 @@ namespace BetterThanCastle
             float th = rh - fs * 0.8f;
             Rect tr = new Rect(row.x + fs * 0.8f, row.y + fs * 0.4f, th * 1.7f, th);   // 16:9 thumbnail slot
             Info inf = name == null ? null : InfoOf(name);
-            if (inf != null && inf.Thumb != null) GUI.DrawTexture(tr, inf.Thumb, ScaleMode.ScaleAndCrop);
+            if (inf != null && inf.Thumb != null) BtcImg.Draw(tr, inf.Thumb, ScaleMode.ScaleAndCrop);
             else
             {
                 BtcReplayUI.Fill(tr, new Color(1f, 1f, 1f, 0.05f));

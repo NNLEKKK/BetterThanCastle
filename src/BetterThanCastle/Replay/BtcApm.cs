@@ -748,7 +748,7 @@ namespace BetterThanCastle
             if (!Has) return;
             if (_dirty || _builtMode != BtcConfig.ReplayApmMode.Value || _builtSig != BtcReplayLayout.ApmSig || Mathf.Abs(_total - Mathf.Max(1f, total)) > 0.5f) Rebuild(total);
             if (Event.current.type != EventType.Repaint) return;
-            GUI.DrawTexture(r, _tex, ScaleMode.StretchToFill, true);
+            BtcImg.Draw(r, _tex, ScaleMode.StretchToFill, true);
             if (BtcReplayLayout.ApmLabel)
             {
                 // only the value at the top of the graph (the scale), no caption

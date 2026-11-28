@@ -359,9 +359,19 @@ namespace BetterThanCastle.Patches
             Failed[Key(labor, g.voxel.position)] = Time.time;
         }
 
+        // worker id + goal cell -> time he was stopped walking away from it (TerraformRunaway)
+        private static readonly Dictionary<long, float> Detour = new Dictionary<long, float>();
+
+        internal static void MarkDetour(Labor labor, Goal g)
+        {
+            if (Detour.Count > 512) Detour.Clear();
+            Detour[Key(labor, g.voxel.position)] = Time.time;
+        }
+
         internal static bool Can(Labor labor, Goal g)
         {
             float at;
+            if (Detour.Count > 0 && Detour.TryGetValue(Key(labor, g.voxel.position), out at) && Time.time - at < FailedFor) return false;
             if (Failed.TryGetValue(Key(labor, g.voxel.position), out at) && Time.time - at < FailedFor) return Knowledge.Instance.CanReach(labor, g, -1);
             Vector3 d = g.transform.position - labor.transform.position;
             XYZ under;
@@ -401,6 +411,50 @@ namespace BetterThanCastle.Patches
         {
             for (int i = 0; i < Side.Length; i++) { XYZ n = p + Side[i]; if (Voxel.IsEmpty(n) && Voxel.IsEmpty(n + XYZ.up)) return true; }
             return false;
+        }
+    }
+
+    /// <summary>Host: a worker on a dig or ladder cell of a terraform task who walks AWAY from it is stopped. A cell close in a
+    /// straight line can still be open only on the far side of a hill or wall: the knowledge regions say "reachable" and the
+    /// route went round half the map, through the enemy base (user 2026-11-28). The distance to the cell is tracked from its
+    /// closest point; Slack further than that = abort the walk, the cell is off for him for 30 s (TerraformReach.Can).</summary>
+    internal static class TerraformRunaway
+    {
+        private struct Walk { internal int Goal; internal float Best; }
+        private static readonly Dictionary<int, Walk> Walks = new Dictionary<int, Walk>();
+        private static readonly List<Labor> _crew = new List<Labor>();
+        private static System.Reflection.PropertyInfo _workforce;
+        private const float Slack = 20f;
+
+        internal static void Check(LandscapeProject lp, BtcTerraform.Shape s)
+        {
+            if (_workforce == null) _workforce = AccessTools.Property(typeof(Project), "Workforce");
+            WorkForce wf = _workforce != null ? _workforce.GetValue(lp, null) as WorkForce : null;
+            if (wf == null || wf.Count == 0) return;
+            _crew.Clear();
+            foreach (Labor l in wf) _crew.Add(l);   // an abort changes the set
+            for (int i = 0; i < _crew.Count; i++)
+            {
+                Labor l = _crew[i];
+                if (l.IsNullOrReleased()) continue;
+                int id = l.GetInstanceID();
+                Goal g = l.Goal;
+                // fill cells are left out: the worker fetches stones first, away from the cell on purpose
+                if (g == null || !(g is DigGoal || g is BuildStairsGoal) || s.Fill.Contains(g.voxel.position)) { Walks.Remove(id); continue; }
+                float d = Vector3.Distance(l.transform.position, g.transform.position);
+                Walk w;
+                if (!Walks.TryGetValue(id, out w) || w.Goal != g.GetInstanceID() || d < w.Best)
+                {
+                    if (w.Goal != g.GetInstanceID() || d < w.Best) { w.Goal = g.GetInstanceID(); w.Best = d; Walks[id] = w; }
+                    continue;
+                }
+                if (d <= Mathf.Max(w.Best, 4f) + Slack) continue;
+                BtcLog.Info("Terraform", "worker " + id + " walked away from cell " + g.voxel.position + " (" + w.Best.ToString("0") + " -> " + d.ToString("0") + " blocks): walk stopped, cell off for him 30 s");
+                Walks.Remove(id);
+                TerraformReach.MarkDetour(l, g);
+                l.AbortWorkSignal.Invoke(TaskResult.PathFailed);
+            }
+            if (Walks.Count > 512) Walks.Clear();
         }
     }
 

@@ -57,6 +57,7 @@ namespace BetterThanCastle
             Tabs.Add(BtcPerfTab.Instance);
             Tabs.Add(BtcGeneralTab.Instance);
             Tabs.Add(BtcOnlineTab.Instance);
+            Tabs.Add(BtcMapsTab.Instance);
         }
 
         internal static BtcMenuTab TabById(int id)
@@ -90,7 +91,7 @@ namespace BetterThanCastle
         {
             BtcReplayIcons.Blueprint, BtcReplayIcons.Eye, BtcReplayIcons.Wave, BtcReplayIcons.Keys, BtcReplayIcons.Gear,
             BtcReplayIcons.Share, BtcReplayIcons.Group, BtcReplayIcons.Play, BtcReplayIcons.Swords,
-            BtcReplayIcons.Bug, BtcReplayIcons.News, BtcReplayIcons.Chart, BtcReplayIcons.Layout, BtcReplayIcons.Chat, BtcReplayIcons.Bolt, BtcReplayIcons.Monitor, BtcReplayIcons.Globe
+            BtcReplayIcons.Bug, BtcReplayIcons.News, BtcReplayIcons.Chart, BtcReplayIcons.Layout, BtcReplayIcons.Chat, BtcReplayIcons.Bolt, BtcReplayIcons.Monitor, BtcReplayIcons.Globe, BtcReplayIcons.Map
         };
 
         /// <summary>Tabs that live in the header corner instead of the rail (right to left: notifications, changelog, UI editor, general, online, bug).</summary>
@@ -182,7 +183,7 @@ namespace BetterThanCastle
         /// <summary>Free strip of the header between the title and the version label: the global search field lives here.</summary>
         internal static Rect HeaderFree;
         /// <summary>Last drawn rect of every rail / corner button by tab id (the first-run tour points at them).</summary>
-        internal static readonly Rect[] TargetRects = new Rect[17];
+        internal static readonly Rect[] TargetRects = new Rect[18];
 
         internal static void DrawHeader(Rect content, int fs, string title)
         {
@@ -226,6 +227,7 @@ namespace BetterThanCastle
                     case 12: return !BtcUiEdit.On;
                     case 5: return !BtcSaveFormat.ShareOn;
                     case 16: return !BtcPresence.On;
+                    case 17: return !BtcMapsTab.On;
                 }
             }
             catch (Exception) { }
@@ -251,6 +253,17 @@ namespace BetterThanCastle
             int rmode = BtcUiEdit.RailMode;
             float item = rmode == 0 ? r.width * 0.82f : fs * 2.6f, x = r.x + (r.width - (rmode == 0 ? item : r.width * 0.88f)) * 0.5f, y = r.y + fs * 3.6f;
             float itemW = rmode == 0 ? item : r.width * 0.88f;
+            // more tabs than the window height holds: every item shrinks so the last one stays on screen (room for the bottom globe)
+            float gap = fs * 0.3f;
+            int shown = 0;
+            for (int i = 0; i < ids.Length; i++) if (!IsCorner(ids[i])) shown++;
+            float avail = r.yMax - y - fs * 3.2f;
+            if (shown > 0 && shown * (item + gap) > avail && avail > 0f)
+            {
+                float k = Mathf.Max(0.45f, avail / (shown * (item + gap)));
+                item *= k; gap *= k;
+                if (rmode == 0) { itemW = item; x = r.x + (r.width - item) * 0.5f; }
+            }
             int clicked = -1;
             for (int i = 0; i < ids.Length; i++)
             {
@@ -288,7 +301,7 @@ namespace BetterThanCastle
                 GUI.enabled = ok;
                 if (BtcSfx.Btn(ir, "", BtcReplayUI.sBtn)) clicked = id;
                 GUI.enabled = prev;
-                y += item + fs * 0.3f;
+                y += item + gap;
             }
             return clicked;
         }

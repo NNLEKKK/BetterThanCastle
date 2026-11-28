@@ -59,6 +59,7 @@ namespace BetterThanCastle
             internal int N, Head;
             internal float LastAt;
             internal Vector3 Corr, PrevRaw, PrevShown;
+            internal float PrevSpeed;   // DEV smoothness metric
             internal bool Shown, Snap;
         }
 
@@ -153,7 +154,8 @@ namespace BetterThanCastle
             if (PeerList.Count == 0 || !NetworkServer.active || !On || !Init()) return;
             float now = Time.unscaledTime;
             if (now < _nextSend) return;
-            _nextSend = now + Interval;
+            // fixed 20 Hz cadence: "now + Interval" lost the frame overshoot every time (30 fps host = 15 Hz, 25 fps = 12.5 Hz)
+            _nextSend = now - _nextSend > Interval ? now + Interval : _nextSend + Interval;
             for (int i = PeerList.Count - 1; i >= 0; i--)
             {
                 Peer p = PeerList[i];
@@ -246,21 +248,32 @@ namespace BetterThanCastle
         // absorbed into a correction offset that fades in ~0.1 s instead of moving the model at once.
         private const float Window = 2f, MinDelay = 0.08f, MaxDelay = 0.4f, MaxExtrapolate = 0.05f, CorrFade = 0.08f;
         private static float _baseCur = float.MaxValue, _basePrev = float.MaxValue, _bucketAt;   // local unscaled time - host time
-        private static float _sendDt = 0.05f, _jit, _under, _delay = 0.12f, _rt, _newest = float.MinValue, _underAt;
+        private static float _sendDt = 0.05f, _jit, _peak, _under, _delay = 0.12f, _rt, _newest = float.MinValue, _underAt;
         private static bool _rtInit;
         private static float _lastPacketAt = -100f;
         private static int _cPackets, _cRecords, _cExtra, _cSnap, _cJump, _cUnder;
         private static float _cStatAt, _cDelaySum;
         private static int _cDelayN, _cLate;
         private static float _cLateMax, _cGapMax;
+#if DEV
+        private static int _dMoving, _dStutter, _dStall;
+        private static float _dDtMax;
+#endif
 
         private static void ResetClient()
         {
-            _baseCur = _basePrev = float.MaxValue; _bucketAt = 0f; _sendDt = Interval; _jit = 0f; _under = 0f; _delay = 0.12f;
+            _baseCur = _basePrev = float.MaxValue; _bucketAt = 0f; _sendDt = Interval; _jit = 0f; _peak = 0f; _under = 0f; _delay = 0.12f;
             _rtInit = false; _newest = float.MinValue; ByNet.Clear();
         }
 
         private static float Base { get { return Mathf.Min(_baseCur, _basePrev); } }
+
+        /// <summary>Client: how far behind its arrival a fresh sample is shown (the interpolation delay), 0 while we do not drive
+        /// units. BtcAnimNet holds its records by the same amount, so legs and body move together.</summary>
+        internal static float Lag
+        {
+            get { return NetworkServer.active || !On || !_rtInit || Time.unscaledTime - _lastPacketAt > 1f ? 0f : _delay; }
+        }
 
         private static void OnBatch(NetworkMessage nm)
         {
@@ -274,7 +287,7 @@ namespace BetterThanCastle
                 if (local >= _bucketAt) { _basePrev = _baseCur; _baseCur = float.MaxValue; _bucketAt = local + Window; }
                 if (off < _baseCur) _baseCur = off;
                 float j = off - Base;
-                if (j < 0.5f) _jit += (j - _jit) * 0.05f;
+                if (j < 0.5f) { _jit += (j - _jit) * 0.05f; if (j > _peak && j < 0.25f) _peak = j; }
                 if (j > _cLateMax) _cLateMax = j;
                 if (j > _delay) _cLate++;
                 float gap = local - _lastPacketAt;
@@ -296,6 +309,16 @@ namespace BetterThanCastle
                     if (e == null) continue;
                     if (e.N > 0 && hostNow <= e.St[e.Head]) continue;   // old or duplicate
                     if ((f & 4) != 0) { e.N = 0; e.Snap = true; }       // host teleport: forget the path before it
+                    else if (e.N > 1 && hostNow - e.St[e.Head] > 0.12f && (e.Sp[e.Head] - e.Sp[(e.Head + 7) & 7]).sqrMagnitude < 0.0001f)
+                    {
+                        // it stood (a still unit is sent about once a second): the move began just before this sample, not at the
+                        // last refresh; without this the start was spread back over up to a second, then the unit caught up
+                        Vector3 lp = e.Sp[e.Head]; Quaternion lr = e.Sr[e.Head];
+                        float at = Mathf.Max(hostNow - _sendDt, e.St[e.Head] + 0.001f);
+                        e.Head = (e.Head + 1) & 7;
+                        e.St[e.Head] = at; e.Sp[e.Head] = lp; e.Sr[e.Head] = lr;
+                        if (e.N < 8) e.N++;
+                    }
                     e.Head = (e.Head + 1) & 7;
                     e.St[e.Head] = hostNow; e.Sp[e.Head] = pos; e.Sr[e.Head] = rot;
                     if (e.N < 8) e.N++;
@@ -332,10 +355,16 @@ namespace BetterThanCastle
         {
             if (NetworkServer.active || ByNet.Count == 0 || !On || (_baseCur == float.MaxValue && _basePrev == float.MaxValue)) return;
             float local = Time.unscaledTime, dt = Time.unscaledDeltaTime;
+#if DEV
+            if (dt > _dDtMax) _dDtMax = dt;
+#endif
             // delay: one measured send interval + 2x mean jitter + margin, +10 ms per underrun (max 100 ms, fades 5 ms/s); moves slowly.
             // A rarer longer gap (host frame hitch) just holds the units and the correction fade glides them on: no ever-growing delay.
             if (_under > 0f) _under = Mathf.Max(0f, _under - 0.005f * dt);
-            float want = Mathf.Clamp(_sendDt + 2f * _jit + 0.02f + _under, MinDelay, MaxDelay);
+            // the mean jitter missed the spikes of a VPN / Wi-Fi link (Radmin): every packet later than the delay held the units and
+            // the next one pulled them on = "sometimes jerky running". The delay also covers the recent peak lateness (held, -50 ms/s).
+            if (_peak > 0f) _peak = Mathf.Max(0f, _peak - 0.05f * dt);
+            float want = Mathf.Clamp(Mathf.Max(_sendDt + 2f * _jit + 0.02f, _peak + 0.015f) + _under, MinDelay, MaxDelay);
             _delay += (want - _delay) * Mathf.Min(1f, dt * 0.5f);
             float target = local - Base - _delay;
             if (!_rtInit || Mathf.Abs(target - _rt) > 0.5f) { _rt = target; _rtInit = true; }
@@ -400,6 +429,19 @@ namespace BetterThanCastle
                 else e.Corr *= fade;
                 if (e.Corr.sqrMagnitude < 0.000001f) e.Corr = Vector3.zero;
                 Vector3 shown = p + e.Corr;
+#if DEV
+                if (e.Shown && dt > 0.0005f)
+                {
+                    float sp = (shown - e.PrevShown).magnitude / dt, raw = (p - e.PrevRaw).magnitude / dt;
+                    if (raw > 1f || sp > 1f)
+                    {
+                        _dMoving++;
+                        if (e.PrevSpeed > 1f && (sp > e.PrevSpeed * 2f || sp < e.PrevSpeed * 0.5f)) _dStutter++;
+                        if (sp < 0.2f && raw > 1f) _dStall++;
+                    }
+                    e.PrevSpeed = sp;
+                }
+#endif
                 e.PrevRaw = p; e.PrevShown = shown; e.Shown = true;
                 t.position = shown;
                 t.rotation = q;
@@ -407,7 +449,14 @@ namespace BetterThanCastle
             if (local >= _cStatAt)
             {
                 if (_cStatAt > 0f && _cPackets > 0)
-                    BtcLog.Info("PosNet", "client 30 s: packets=" + _cPackets + " records=" + _cRecords + " delay=" + (_cDelayN > 0 ? _cDelaySum / _cDelayN * 1000f : 0f).ToString("0") + "ms jitter=" + (_jit * 1000f).ToString("0") + "ms underruns=" + _cUnder + " extrapolated=" + _cExtra + " jumps=" + _cJump + " snaps=" + _cSnap + " units=" + ByNet.Count + " lateMax=" + (_cLateMax * 1000f).ToString("0") + "ms late=" + _cLate + " gapMax=" + (_cGapMax * 1000f).ToString("0") + "ms fps=" + (_cDelayN / 30) + " hostDt=" + (_sendDt * 1000f).ToString("0") + "ms");
+                    BtcLog.Info("PosNet", "client 30 s: packets=" + _cPackets + " records=" + _cRecords + " delay=" + (_cDelayN > 0 ? _cDelaySum / _cDelayN * 1000f : 0f).ToString("0") + "ms jitter=" + (_jit * 1000f).ToString("0") + "ms peak=" + (_peak * 1000f).ToString("0") + "ms underruns=" + _cUnder + " extrapolated=" + _cExtra + " jumps=" + _cJump + " snaps=" + _cSnap + " units=" + ByNet.Count + " lateMax=" + (_cLateMax * 1000f).ToString("0") + "ms late=" + _cLate + " gapMax=" + (_cGapMax * 1000f).ToString("0") + "ms fps=" + (_cDelayN / 30) + " hostDt=" + (_sendDt * 1000f).ToString("0") + "ms"
+#if DEV
+                        + " moving=" + _dMoving + " stutter=" + _dStutter + " stall=" + _dStall + " dtMax=" + (_dDtMax * 1000f).ToString("0") + "ms"
+#endif
+                        );
+#if DEV
+                _dMoving = 0; _dStutter = 0; _dStall = 0; _dDtMax = 0f;
+#endif
                 _cStatAt = local + 30f; _cPackets = 0; _cRecords = 0; _cExtra = 0; _cSnap = 0; _cJump = 0; _cUnder = 0; _cDelaySum = 0f; _cDelayN = 0; _cLate = 0; _cLateMax = 0f; _cGapMax = 0f;
                 Sweep();
             }

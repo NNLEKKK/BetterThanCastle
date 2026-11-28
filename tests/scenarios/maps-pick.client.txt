@@ -1,0 +1,12 @@
+# client of maps-pick: logs the lobby map before and after the host's picks
+waitfile BTClogs/host/host-ready.txt 300
+join 127.0.0.1
+waitlobby 120
+wait 3
+mapname
+wait 8
+mapname
+wait 8
+mapname
+wait 15
+quit

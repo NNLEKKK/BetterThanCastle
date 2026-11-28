@@ -164,8 +164,8 @@ namespace BetterThanCastle
             {
                 Color oc = GUI.color;
                 GUI.color = Color.white;
-                GUI.DrawTexture(svr, _svTex);
-                GUI.DrawTexture(hr, _hueTex);
+                BtcImg.Draw(svr, _svTex);
+                BtcImg.Draw(hr, _hueTex);
                 float cx = svr.x + _s * svr.width, cy = svr.y + (1f - _v) * svr.height;
                 BtcReplayUI.Fill(new Rect(cx - 6f, cy - 6f, 12f, 12f), Color.black);
                 BtcReplayUI.Fill(new Rect(cx - 5f, cy - 5f, 10f, 10f), Color.white);

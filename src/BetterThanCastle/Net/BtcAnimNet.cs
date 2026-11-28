@@ -68,6 +68,22 @@ namespace BetterThanCastle
         }
 
         // ------------------------------------------------------------------ registry (both sides, from UNetAnimator.Awake)
+        // one decoded record: applied at once, or held while the client smooth movement (BtcPosNet) shows units behind by its delay.
+        // Applied at once, the legs started running ~0.1-0.2 s before the body moved off (a group "froze" for a moment on a run order).
+        private const int QMax = 4;
+        private sealed class Rec
+        {
+            internal float At;
+            internal ulong State;
+            internal int Layers, Send;
+            internal readonly byte[] PBits = new byte[MaxLayers];
+            internal readonly int[] PHash = new int[MaxLayers];
+            internal readonly float[] PNt = new float[MaxLayers];
+            internal readonly float[] PLen = new float[MaxLayers];
+            internal readonly float[] X = new float[16];
+        }
+        private static readonly Rec _now = new Rec();
+
         private sealed class Entry
         {
             internal int Id;
@@ -95,6 +111,8 @@ namespace BetterThanCastle
             internal readonly int[] PHash = new int[MaxLayers];
             internal readonly float[] PNt = new float[MaxLayers];
             internal readonly float[] PLen = new float[MaxLayers];
+            internal readonly Rec[] Q = new Rec[QMax];   // records held until the smoothed position reaches their time
+            internal int QHead, QN;
         }
 
         private static readonly List<Entry> All = new List<Entry>();
@@ -348,48 +366,42 @@ namespace BetterThanCastle
                 _cPackets++; _cDelaySum += ms;
                 _lastPacketAt = Time.unscaledTime;
                 float delay = ms * 0.001f * Time.timeScale;
-                bool on = On;
+                // hold = the position delay minus how much later than the fastest recent packet this one came (that part of the
+                // wait is already behind it); 0 = apply now, fast-forwarded to the host's "now" as before
+                float local = Time.unscaledTime;
+                if (local >= _msBucketAt) { _msMinPrev = _msMinCur; _msMinCur = int.MaxValue; _msBucketAt = local + 2f; }
+                if (ms < _msMinCur) _msMinCur = ms;
+                float lag = BtcPosNet.Lag;
+                float hold = lag > 0f ? Mathf.Clamp(lag - (ms - Mathf.Min(_msMinCur, _msMinPrev)) * 0.001f, 0f, 0.4f) : 0f;
                 for (int guard = 0; guard < 256; guard++)
                 {
                     uint nid = r.ReadPackedUInt32();
                     if (nid == 0u) break;
-                    ulong state = r.ReadPackedUInt64();
-                    int layers = r.ReadByte();
                     Entry e = Find(nid);
-                    bool fresh = e != null && ((int)(seq - e.Seq) > 0 || Time.unscaledTime - e.RecvAt > Alive);
+                    bool fresh = e != null && ((int)(seq - e.Seq) > 0 || local - e.RecvAt > Alive);
+                    Rec rec = fresh && hold > 0.005f ? Slot(e) : _now;
+                    rec.State = r.ReadPackedUInt64();
+                    int layers = r.ReadByte();
+                    rec.Layers = Mathf.Min(layers, MaxLayers);
                     for (int l = 0; l < layers; l++)
                     {
                         byte b = r.ReadByte();
-                        if (b == 0) { if (fresh && l < MaxLayers) e.PBits[l] = 0; continue; }
+                        if (b == 0) { if (l < MaxLayers) rec.PBits[l] = 0; continue; }
                         int h = r.ReadInt32();
                         float nt = r.ReadUInt16() / 32768f;
                         float len = r.ReadUInt16() * 0.001f;
-                        if (fresh && l < MaxLayers) { e.PBits[l] = b; e.PHash[l] = h; e.PNt[l] = nt; e.PLen[l] = len; }
+                        if (l < MaxLayers) { rec.PBits[l] = b; rec.PHash[l] = h; rec.PNt[l] = nt; rec.PLen[l] = len; }
                     }
-                    int send = r.ReadUInt16();
+                    rec.Send = r.ReadUInt16();
                     for (int k = 0; k < 16; k++)
-                    {
-                        if ((send & (1 << k)) == 0) continue;
-                        float v = IsBool(k) ? r.ReadByte() : r.ReadSingle();
-                        if (!fresh || !on || ObserveOnly || k >= ExtraNames.Length || e.An == null || (ExtrasOf(e) & (1 << k)) == 0) continue;
-                        _cX[SideOf(e) - 1]++;
-                        if (IsBool(k)) e.An.SetBool(ExtraHash[k], v > 0.5f);
-                        else e.An.SetFloat(ExtraHash[k], v);
-                    }
+                        if ((rec.Send & (1 << k)) != 0) rec.X[k] = IsBool(k) ? r.ReadByte() : r.ReadSingle();
                     _cRecords++;
                     if (!fresh) { if (e != null) _cStale++; continue; }
                     _cSide[SideOf(e) - 1]++;
                     e.Seq = seq;
-                    e.RecvAt = Time.unscaledTime; e.RecvGameTime = Time.time; e.RecvFrame = Time.frameCount; e.Delay = delay;
-                    e.Layers = Mathf.Min(layers, MaxLayers);
-                    e.Pending = true;
-                    if (on && !ObserveOnly && e.Ua != null)
-                    {
-                        e.Ua.state = state;
-                        _applying = true;
-                        try { _stateChanged(e.Ua, state); }
-                        finally { _applying = false; }
-                    }
+                    e.RecvAt = local;
+                    if (rec == _now) Apply(e, rec, delay);
+                    else { rec.At = local + hold; _cHeld++; }
                 }
             }
             catch (Exception ex) { BtcLog.Error("AnimNet", "batch: " + ex.Message); }
@@ -397,6 +409,76 @@ namespace BetterThanCastle
 
         private static bool _applying;
         private static float _lastPacketAt = -100f;
+        private static int _msMinCur = int.MaxValue, _msMinPrev = int.MaxValue, _cHeld;
+        private static float _msBucketAt;
+
+        // vanilla param messages (float / int / bool) of units we drive, held by the same position delay
+        private struct Param { internal Animator An; internal int Kind, Hash, I; internal float F, Damp, Dt, At; }
+        private static readonly List<Param> Params = new List<Param>();
+
+        /// <summary>Client: true = the vanilla param message is held and applied later (UNetAnimatorPatches); kind 0 float, 1 int, 2 bool.</summary>
+        internal static bool HoldParam(UNetAnimator ua, int kind, int hash, float f, int i, float damp, float dt)
+        {
+            float lag = BtcPosNet.Lag;
+            if (lag <= 0.005f || ua.animator == null || !Owns(ua)) return false;
+            if (Params.Count >= 4096) FlushParams(float.MaxValue);
+            Params.Add(new Param { An = ua.animator, Kind = kind, Hash = hash, I = i, F = f, Damp = damp, Dt = dt, At = Time.unscaledTime + lag });
+            return true;
+        }
+
+        private static void FlushParams(float until)
+        {
+            int n = 0;
+            while (n < Params.Count && Params[n].At <= until)
+            {
+                Param p = Params[n++];
+                if (p.An == null) continue;
+                try
+                {
+                    if (p.Kind == 0) p.An.SetFloat(p.Hash, p.F, p.Damp, p.Dt);
+                    else if (p.Kind == 1) p.An.SetInteger(p.Hash, p.I);
+                    else p.An.SetBool(p.Hash, p.I != 0);
+                }
+                catch (Exception) { }
+            }
+            if (n > 0) Params.RemoveRange(0, n);
+        }
+
+        // a free queue slot of the entry (full: the oldest record is applied now to make room)
+        private static Rec Slot(Entry e)
+        {
+            if (e.QN == QMax) { Rec old = e.Q[e.QHead]; Apply(e, old, 0f); e.QHead = (e.QHead + 1) % QMax; e.QN--; }
+            int i = (e.QHead + e.QN) % QMax;
+            if (e.Q[i] == null) e.Q[i] = new Rec();
+            e.QN++;
+            return e.Q[i];
+        }
+
+        /// <summary>Applies one record: extra params, layer targets for the fix one frame later, the bool state. ahead = seconds of
+        /// game time the host is ahead of this record (the one-way delay when applied at once, ~0 when held to the position delay).</summary>
+        private static void Apply(Entry e, Rec rec, float ahead)
+        {
+            bool on = On;
+            if (on && !ObserveOnly && e.An != null)
+                for (int k = 0; k < ExtraNames.Length; k++)
+                {
+                    if ((rec.Send & (1 << k)) == 0 || (ExtrasOf(e) & (1 << k)) == 0) continue;
+                    _cX[SideOf(e) - 1]++;
+                    if (IsBool(k)) e.An.SetBool(ExtraHash[k], rec.X[k] > 0.5f);
+                    else e.An.SetFloat(ExtraHash[k], rec.X[k]);
+                }
+            for (int l = 0; l < rec.Layers; l++) { e.PBits[l] = rec.PBits[l]; e.PHash[l] = rec.PHash[l]; e.PNt[l] = rec.PNt[l]; e.PLen[l] = rec.PLen[l]; }
+            e.RecvGameTime = Time.time; e.RecvFrame = Time.frameCount; e.Delay = ahead;
+            e.Layers = rec.Layers;
+            e.Pending = true;
+            if (on && !ObserveOnly && e.Ua != null)
+            {
+                e.Ua.state = rec.State;
+                _applying = true;
+                try { _stateChanged(e.Ua, rec.State); }
+                finally { _applying = false; }
+            }
+        }
 
         /// <summary>Client gets our batches (feature on, not observing): cheap gate before any per-animator lookup.</summary>
         internal static bool Receiving
@@ -422,12 +504,22 @@ namespace BetterThanCastle
         /// <summary>Client LateUpdate: one frame after a record, move layers that ended elsewhere to the host's state "now".</summary>
         internal static void ClientTick()
         {
-            if (NetworkServer.active || ByNet.Count == 0) return;
+            if (NetworkServer.active) return;
+            if (Params.Count > 0) FlushParams(Time.unscaledTime);
+            if (ByNet.Count == 0) return;
             bool fix = On && !ObserveOnly;
             float ts = Time.timeScale;
+            float lnow = Time.unscaledTime;
             foreach (KeyValuePair<uint, Entry> kv in ByNet)
             {
                 Entry e = kv.Value;
+                // held records whose time has come (several in one frame: the last one wins the layer targets)
+                while (e.QN > 0 && e.Q[e.QHead].At <= lnow)
+                {
+                    Rec rec = e.Q[e.QHead];
+                    e.QHead = (e.QHead + 1) % QMax; e.QN--;
+                    if (e.Ua != null) Apply(e, rec, (lnow - rec.At) * ts);
+                }
                 if (!e.Pending || e.RecvFrame >= Time.frameCount) continue;
                 e.Pending = false;
                 Animator an = e.An;
@@ -467,9 +559,9 @@ namespace BetterThanCastle
             {
                 if (_cStatAt > 0f && _cPackets > 0)
                     BtcLog.Info("AnimNet", "client 30 s" + (ObserveOnly ? " (observe)" : "") + ": packets=" + _cPackets + " records=" + _cRecords + " stale=" + _cStale
-                        + " delay=" + (_cDelaySum / _cPackets) + " ms checks=" + _cChecks + " mismatch=" + _cMismatch + " (" + (_cChecks > 0 ? (100f * _cMismatch / _cChecks).ToString("0.0") : "0") + "%) fixed=" + _cFixed + " drift=" + _cDrift);
+                        + " delay=" + (_cDelaySum / _cPackets) + " ms held=" + _cHeld + " checks=" + _cChecks + " mismatch=" + _cMismatch + " (" + (_cChecks > 0 ? (100f * _cMismatch / _cChecks).ToString("0.0") : "0") + "%) fixed=" + _cFixed + " drift=" + _cDrift);
                 DevLast = "packets=" + _cPackets + " checks=" + _cChecks + " mismatch=" + _cMismatch + " fixed=" + _cFixed + " drift=" + _cDrift + " stale=" + _cStale + " delay=" + (_cPackets > 0 ? _cDelaySum / _cPackets : 0);
-                _cStatAt = now + 30f; _cPackets = 0; _cRecords = 0; _cChecks = 0; _cMismatch = 0; _cFixed = 0; _cDrift = 0; _cDelaySum = 0; _cStale = 0;
+                _cStatAt = now + 30f; _cHeld = 0; _cPackets = 0; _cRecords = 0; _cChecks = 0; _cMismatch = 0; _cFixed = 0; _cDrift = 0; _cDelaySum = 0; _cStale = 0;
                 if (ByNet.Count > 0) Sweep();
             }
         }

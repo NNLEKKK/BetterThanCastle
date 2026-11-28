@@ -86,3 +86,33 @@ namespace BetterThanCastle.Patches
         }
     }
 }
+
+namespace BetterThanCastle.Patches
+{
+    /// <summary>A bar is drawn or removed only by the driver whose observer set holds the unit now. Vanilla disconnects a driver's
+    /// health signals only on destroy, so a pooled unit reused for another side kept the old driver too: two drivers fought over one
+    /// bar (shown and removed in turn, wrong colour, often none).</summary>
+    [HarmonyPatch]
+    internal static class HealthBarOwnerPatch
+    {
+        private static System.Reflection.MethodBase TargetMethod()
+        {
+            foreach (System.Reflection.MethodInfo m in typeof(CharacterHighlightDriver).GetMethods(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly))
+                if (m.Name == "RefreshCircle" && m.GetParameters().Length == 3) return m;
+            BtcLog.Error("Hook", "CharacterHighlightDriver.RefreshCircle(labor, hp, stamina) not found");
+            return null;
+        }
+
+        private static bool Prefix(CharacterHighlightDriver __instance, Labor labor)
+        {
+            try
+            {
+                UIGameObserver.Bricktron obs = __instance.observer;
+                if (obs == null || labor == null) return true;
+                System.Collections.Generic.HashSet<Labor> set = obs.CheckCreation();
+                return set == null || set.Contains(labor);
+            }
+            catch (Exception e) { BtcHealthBarRefresh.Failed(e); return true; }
+        }
+    }
+}

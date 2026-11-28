@@ -231,7 +231,7 @@ namespace BetterThanCastle
             if (InLobby(m) || BtcReplay.Mode == BtcReplay.State.Playing)
             {
                 if (s.hardPauseActive) SetHard(m, s, false, null);
-                if (InLobby(m)) DropSilentLobbyPeers(s);
+                if (InLobby(m)) { CloseByes(s); DropSilentLobbyPeers(s); }
                 return;
             }
             bool selfLoading = SelfLoading(m, s);
@@ -499,6 +499,14 @@ namespace BetterThanCastle
             try { hostLoads |= GameParam.instance != null && !GameParam.instance.NetworkHostLoaded; } catch (Exception) { }
             float dead = BtcOwnTransport.ActiveFor(m.LocalNetworkClient != null ? m.LocalNetworkClient.connection : null) ? OwnTransportDeadAfter : hostLoads ? LinkDeadWhileHostLoads : LinkDeadAfter;
             // the host quit on purpose (msg 110) but its closing packet never came: leave to the menu, do not rejoin
+            // in the lobby there is nothing to keep: leave at once (the host lobby is gone, other clients saw it as still open)
+            if (s.hostEnded && InLobby(m) && !m.calledDisconnect)
+            {
+                BtcLog.Info("Net", "link: the host closed the lobby, leaving");
+                s.hostEnded = false;
+                try { m.Disconnect(); } catch (Exception e) { BtcLog.Warn("Net", "host closed lobby leave: " + e.Message); }
+                return;
+            }
             if (s.hostEnded && h.seen && h.silence > 5f && !InLobby(m) && !m.calledDisconnect)
             {
                 BtcLog.Info("Net", "link: the host ended the session and went silent, leaving");
@@ -629,18 +637,64 @@ namespace BetterThanCastle
         internal static void AnnounceSessionEnd(UNetManager m)
         {
             State s = Peek(m);
-            if (s == null || !s.bcSession || !NetworkServer.active || !BtcNetworkGate.Enabled) return;
+            if (s == null || !s.bcSession || !NetworkServer.active || !BtcNetworkGate.Enabled || !NetworkTransport.IsStarted) return;   // quit: vanilla shut the transport down first
             try
             {
                 EmptyMessage e = new EmptyMessage();
                 for (int i = 0; i < NetworkServer.connections.Count; i++)
                 {
                     NetworkConnection c = NetworkServer.connections[i];
-                    if (c != null && !IsLocalConnection(c)) { c.Send(MsgSessionEnd, e); c.FlushChannels(); }
+                    if (c != null && !IsLocalConnection(c)) { c.Send(MsgSessionEnd, e); c.FlushChannels(); BtcOwnTransport.Flush(c); }
                 }
                 BtcLog.Info("Net", "session end sent to clients");
             }
             catch (Exception e) { BtcLog.Warn("Net", "session end: " + e.Message); }
+        }
+
+        /// <summary>Client leaves on purpose (lobby leave, kicked, quit): msg 110 to the host. The LLAPI disconnect packet often never
+        /// arrives (1 h timeout), so the host and the other players kept the leaver in the lobby until the 15 s silence drop. Sent only
+        /// to a host that talks BC (its heartbeat was heard).</summary>
+        internal static void SayBye(UNetManager m)
+        {
+            State s = Peek(m);
+            if (s == null || !s.bcSession || !s.hostPeer.seen || NetworkServer.active || !BtcNetworkGate.Enabled || !NetworkTransport.IsStarted) return;
+            try
+            {
+                NetworkClient nc = m.LocalNetworkClient;
+                if (nc == null || !nc.isConnected || nc.connection == null) return;
+                EmptyMessage e = new EmptyMessage();
+                nc.connection.Send(MsgSessionEnd, e);
+                nc.connection.SendUnreliable(MsgSessionEnd, e);
+                nc.connection.FlushChannels();
+                BtcOwnTransport.Flush(nc.connection);
+                s.hostPeer.seen = false;
+                BtcLog.Info("Net", "bye sent to the host");
+            }
+            catch (Exception e) { BtcLog.Warn("Net", "bye: " + e.Message); }
+        }
+
+        private static readonly List<int> _byes = new List<int>();
+
+        /// <summary>Host: a client said bye (msg 110). In the lobby its connection is closed on the next link tick (not inside the
+        /// message handler); in a match the usual drop handling stays.</summary>
+        private static void OnClientBye(UNetManager m, NetworkMessage msg)
+        {
+            if (msg.conn == null) return;
+            BtcLog.Info("Net", "Server: conn " + msg.conn.connectionId + " left (bye)");
+            if (InLobby(m) && !_byes.Contains(msg.conn.connectionId)) _byes.Add(msg.conn.connectionId);
+        }
+
+        private static void CloseByes(State s)
+        {
+            if (_byes.Count == 0) return;
+            for (int i = 0; i < NetworkServer.connections.Count; i++)
+            {
+                NetworkConnection c = NetworkServer.connections[i];
+                if (c == null || !_byes.Contains(c.connectionId) || !c.isConnected) continue;
+                s.peers.Remove(c.connectionId);
+                try { c.Disconnect(); } catch (Exception e) { BtcLog.Warn("Net", "bye close: " + e.Message); }
+            }
+            _byes.Clear();
         }
 
         private static void OnSessionEndReceived(UNetManager m)

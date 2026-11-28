@@ -54,7 +54,7 @@ namespace BetterThanCastle
             public readonly List<Item> Items = new List<Item>();
             public Vector3 Parked;
             public Vector3 Target;
-            public bool HasTarget, Applied, Dirty = true, Restructure = true;
+            public bool HasTarget, Applied, Dirty = true, Restructure = true, Active;
             public int Sibling;
         }
 
@@ -213,6 +213,15 @@ namespace BetterThanCastle
             if (tc.masterTransform == null) return false;
             if (_main == null || !_main.isActiveAndEnabled) { _main = Camera.main; _mainT = _main != null ? _main.transform : null; }
             if (_main == null) return false;
+            Aim(e, tc);
+            return false;
+        }
+
+        // screen point of the unit now; also called right before drawing: vanilla Constrain runs in some LateUpdate, the client
+        // smooth movement (BtcPosNet) places the unit in another one, so the icon was a frame behind or not, frame by frame =
+        // icons of a running group shaking (most visible zoomed out)
+        private static void Aim(Entry e, TransformConstraint tc)
+        {
             Vector3 p = tc.cameraSpace == TransformConstraint.CameraSpace.Screen
                 ? _main.WorldToScreenPoint(tc.masterTransform.position + tc.worldOffset)
                 : _main.WorldToViewportPoint(tc.masterTransform.position + tc.worldOffset);
@@ -222,7 +231,17 @@ namespace BetterThanCastle
             Vector3 t = Calcule.RoundVecteur(p) + tc.screenOffset;
             t.z = 0f;
             if (!e.HasTarget || t != e.Target) { e.Target = t; e.HasTarget = true; _frameDirty = true; }
-            return false;
+        }
+
+        private static void Reaim()
+        {
+            if (_main == null || !_main.isActiveAndEnabled) return;
+            for (int i = 0; i < All.Count; i++)
+            {
+                Entry e = All[i];
+                if (!e.Applied || e.Tc == null || e.Tc.masterTransform == null || !e.Tc.isActiveAndEnabled || !e.Od.gameObject.activeInHierarchy) continue;
+                Aim(e, e.Tc);
+            }
         }
 
         internal static void GraphicDirty(Graphic g)
@@ -261,7 +280,10 @@ namespace BetterThanCastle
                 Entry e = All[i];
                 if (e.Od == null || e.Tc == null) { DeadList.Add(e); continue; }
                 if (!e.Applied) Apply(e);
-                if (!e.Od.gameObject.activeInHierarchy) continue;
+                if (!e.Od.gameObject.activeInHierarchy) { e.Active = false; continue; }
+                // back from the pool (respawned unit on a client): its lines may have been rebuilt meanwhile, capture again
+                // (one respawned unit showed no icon at all)
+                if (!e.Active) { e.Active = true; e.Restructure = true; e.Dirty = true; e.HasTarget = false; }
                 if (e.Restructure) Capture(e);
                 if (!e.Dirty) e.Dirty = Changed(e);
                 if (e.Dirty) { Build(e); e.Dirty = false; _frameDirty = true; }
@@ -483,6 +505,7 @@ namespace BetterThanCastle
             if (All.Count == 0 || !_wasOn) return;
             bool vis = _origin != null && _origin.gameObject.activeInHierarchy && _originRoot != null && _originRoot.isActiveAndEnabled;
             if (!vis) return;
+            Reaim();
             // sorting orders change every frame with the camera distance: cheap to compare through the rebuild flag
             if (_frameDirty || OrdersMoved()) { Rebuild(); _frameDirty = false; }
             if (_mesh == null || _subs == 0) return;

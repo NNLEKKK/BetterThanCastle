@@ -60,6 +60,61 @@ namespace BetterThanCastle
         }
     }
 
+    /// <summary>Vanilla param messages of a unit we drive wait for the smoothed position (BtcAnimNet.HoldParam), like our records.</summary>
+    [HarmonyPatch(typeof(UNetAnimator), "floatCallback")]
+    internal static class UNetAnimatorFloatPatch
+    {
+        static bool Prefix(NetworkMessage message)
+        {
+            if (!BtcAnimNet.Receiving) return true;
+            try
+            {
+                UNetAnimator.UnetAnimatorFloat m = message.ReadMessage<UNetAnimator.UnetAnimatorFloat>();
+                UNetAnimator ua = UNetAnimatorMsgGate.Of(m.netId);
+                if (ua == null || ua.animator == null) return false;
+                if (!BtcAnimNet.HoldParam(ua, 0, m.hash, m.value, 0, m.DampTime, m.DeltaTime)) ua.animator.SetFloat(m.hash, m.value, m.DampTime, m.DeltaTime);
+            }
+            catch (Exception e) { BtcLog.Error("AnimNet", "float: " + e.Message); }
+            return false;
+        }
+    }
+
+    [HarmonyPatch(typeof(UNetAnimator), "intCallback")]
+    internal static class UNetAnimatorIntPatch
+    {
+        static bool Prefix(NetworkMessage message)
+        {
+            if (!BtcAnimNet.Receiving) return true;
+            try
+            {
+                UNetAnimator.UnetAnimatorInt m = message.ReadMessage<UNetAnimator.UnetAnimatorInt>();
+                UNetAnimator ua = UNetAnimatorMsgGate.Of(m.netId);
+                if (ua == null || ua.animator == null) return false;
+                if (!BtcAnimNet.HoldParam(ua, 1, m.hash, 0f, m.value, 0f, 0f)) ua.animator.SetInteger(m.hash, m.value);
+            }
+            catch (Exception e) { BtcLog.Error("AnimNet", "int: " + e.Message); }
+            return false;
+        }
+    }
+
+    [HarmonyPatch(typeof(UNetAnimator), "boolCallBack")]
+    internal static class UNetAnimatorBoolPatch
+    {
+        static bool Prefix(NetworkMessage message)
+        {
+            if (!BtcAnimNet.Receiving) return true;
+            try
+            {
+                UNetAnimator.UnetAnimatorBool m = message.ReadMessage<UNetAnimator.UnetAnimatorBool>();
+                UNetAnimator ua = UNetAnimatorMsgGate.Of(m.netId);
+                if (ua == null || ua.animator == null) return false;
+                if (!BtcAnimNet.HoldParam(ua, 2, m.hash, 0f, m.value ? 1 : 0, 0f, 0f)) ua.animator.SetBool(m.hash, m.value);
+            }
+            catch (Exception e) { BtcLog.Error("AnimNet", "bool: " + e.Message); }
+            return false;
+        }
+    }
+
     [HarmonyPatch(typeof(UNetAnimator), "triggerCallBack")]
     internal static class UNetAnimatorTriggerPatch
     {

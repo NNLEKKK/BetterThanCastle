@@ -143,6 +143,8 @@ namespace BetterThanCastle
             if (now < _next) return;
             _next = now + 1f;
             try { Refresh(now); } catch (Exception e) { _next = now + 10f; BtcLog.Warn("Activity", "refresh: " + e.Message); }
+            try { BtcLifeStats.Tick(Now, _inGame, _others, now); } catch (Exception e) { BtcLog.Warn("LifeStats", "tick: " + e.Message); }
+            if (_inGame) { try { BtcSpecMap.Check(); } catch (Exception e) { BtcLog.Warn("Spec", "spectator observers: " + e.Message); } }
         }
 
         private static void Refresh(float now)
@@ -164,6 +166,7 @@ namespace BetterThanCastle
             catch (Exception) { }
             Scene sc = SceneManager.GetActiveScene();
             bool inGame = sc.buildIndex == 2;
+            _inGame = inGame; _others = 0;
             if (!inGame) _matchStart = -1f;
             if (s.Multiplayer) Players(m, s, inGame);
 
@@ -212,6 +215,8 @@ namespace BetterThanCastle
         }
 
         private static readonly List<string> _names = new List<string>();
+        private static bool _inGame;
+        private static int _others;   // other real players (replay recorder left out), for BtcLifeStats
 
         private static void Players(UNetManager m, Snap s, bool inGame)
         {
@@ -246,6 +251,7 @@ namespace BetterThanCastle
             }
             catch (Exception) { }
             s.Players = n;
+            for (int i = 0; i < _names.Count; i++) if (!string.IsNullOrEmpty(_names[i]) && _names[i] != "REC") _others++;
             s.Max = m.maxConnections;
             string v = "";
             for (int i = 0; i < _names.Count && i < 4; i++) v = v.Length == 0 ? _names[i] : v + ", " + _names[i];

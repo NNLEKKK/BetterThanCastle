@@ -12,8 +12,10 @@ namespace BetterThanCastle.Patches
 {
     // Rule mov.allies: port of Castle Story Plus 0.10 ClimbPastAllies (Tricky12321, GPLv3).
     // InPlace.Update refuses to start a climb up / step down into a voxel where an ally stands
-    // (IsBlockedByCharacterOrObstacle(false)); the unit re-searched every frame and stood up to 5 s. Now the climb or step is
-    // started from the in place state at once for units that may pass allies (Profession.CanPassThrough). Others wait up to
+    // (IsBlockedByCharacterOrObstacle(false)); the unit re-searched every frame and stood up to 5 s. 2026-11-28: the CSP part that
+    // started the climb or step at once for units that may pass allies (Profession.CanPassThrough) is gone: the jumper landed
+    // INSIDE the ally and the physics threw both apart with a huge impulse (user: "much more often than vanilla since 0.6.0").
+    // Like vanilla nobody jumps into an ally's voxel; every unit waits up to
     // PatienceSeconds (ChokePatienceSeconds where the ally's voxel is the only way, see BtcAllyPass chokes) for the ally to
     // move off, then give the walk up as the game does (PathBlockedAt), so BtcAllyPass closes the voxel and the next route
     // climbs beside it. Enemies, doors and other obstacles in the voxel are left to the game.
@@ -90,44 +92,26 @@ namespace BetterThanCastle.Patches
                     || VolumeRegistry.HasVolumesWithPropertyAt(entering, VProperty.character, IsOtherNonAllyFunc, self)
                     || _dynObstacle(__instance)) return true;
 
-                Labor labor = locomotion.Labor;
-                bool mayPass = labor != null && labor.Profession != null && labor.Profession.CanPassThrough();
-                if (!mayPass)
+                int id = locomotion.GetInstanceID();
+                Wait wait;
+                if (!Waits.TryGetValue(id, out wait))
                 {
-                    int id = locomotion.GetInstanceID();
-                    Wait wait;
-                    if (!Waits.TryGetValue(id, out wait))
-                    {
-                        if (Waits.Count > 4000) Waits.Clear();
-                        wait = new Wait();
-                        Waits[id] = wait;
-                    }
-                    float now = Time.time;
-                    if (wait.Voxel != entering || now - wait.Last > 0.5f)
-                    {
-                        wait.Voxel = entering;
-                        wait.Since = now;
-                    }
-                    wait.Last = now;
-                    float patience = BtcAllyPass.IsChoke(self, entering) ? ChokePatienceSeconds : PatienceSeconds;
-                    if (now - wait.Since < patience) return false;
-                    Waits.Remove(id);
-                    GaveUp++;
-                    locomotion.PathBlockedAt(current.Position);
-                    return false;
+                    if (Waits.Count > 4000) Waits.Clear();
+                    wait = new Wait();
+                    Waits[id] = wait;
                 }
-                if (!_towards(__instance, current, 4f))
+                float now = Time.time;
+                if (wait.Voxel != entering || now - wait.Last > 0.5f)
                 {
-                    _turn(__instance).TurnToDestinationPosition(current);
-                    return false;
+                    wait.Voxel = entering;
+                    wait.Since = now;
                 }
-                if (current.MustClimbUp())
-                {
-                    if (!locomotion.CanClimb) return true;
-                    _climb(__instance);
-                }
-                else _step(__instance);
-                Passed++;
+                wait.Last = now;
+                float patience = BtcAllyPass.IsChoke(self, entering) ? ChokePatienceSeconds : PatienceSeconds;
+                if (now - wait.Since < patience) return false;
+                Waits.Remove(id);
+                GaveUp++;
+                locomotion.PathBlockedAt(current.Position);
                 return false;
             }
             catch (Exception e)
