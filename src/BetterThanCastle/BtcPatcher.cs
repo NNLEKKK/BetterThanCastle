@@ -8,7 +8,7 @@ namespace BetterThanCastle
     /// <summary>
     /// Applies every [HarmonyPatch] class separately so one failing hook cannot take the others down.
     /// Logs "[Patch] FAIL <class>" per failed class (DEV also "OK"): grep "[Patch] FAIL" after a test run.
-    /// Boot speed (cfg Performance/BackgroundPatching): classes listed in BtcPatchLate (targets never called before the
+    /// Boot speed (DISABLED 2026-11-28, see Apply): classes listed in BtcPatchLate (targets never called before the
     /// first world load in the labs) are applied on a background thread while the game loads its factories and the menu;
     /// WaitLate() blocks until they are all in (world load begin, DEV probe).
     /// </summary>
@@ -34,7 +34,10 @@ namespace BetterThanCastle
             System.Diagnostics.Stopwatch all = System.Diagnostics.Stopwatch.StartNew();
             List<PatchTime> slow = new List<PatchTime>();
             List<Type> late = new List<Type>();
-            bool bg = BtcConfig.BackgroundPatching == null || BtcConfig.BackgroundPatching.Value;
+            // background patching is OFF (user decision 2026-11-28, cfg Performance/BackgroundPatching removed): Harmony rewrote
+            // methods from a second thread while the main thread could be running or JIT-compiling them (a Mono race, possible
+            // native crash); ~2-3 s slower menu start is the price. The machinery stays for a measured, opt-in return.
+            const bool bg = false;
             HashSet<string> lateNames = bg ? new HashSet<string>(BtcPatchLate.Classes) : null;
             foreach (Type t in AccessTools.GetTypesFromAssembly(asm))
             {
