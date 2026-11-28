@@ -375,6 +375,7 @@ namespace BetterThanCastle.Dev
                 case "chopdump": BtcDevChopDump.Dump(p); break;
                 case "stationdump": BtcDevChopDump.Stations(); break;
                 case "bp": BtcDevBpPreset.Run(p); break;
+                case "assetid": BtcDevAssetId.Run(p); break;
                 case "rackinfo": BtcDevRack.Info(); break;
                 case "rackhostset": BtcDevRack.HostSet(p.Length > 1 ? p[1] : "Any"); break;
                 case "rackgate": BtcConfig.BetterConnection.Value = p.Length < 2 || p[1] != "off"; break;

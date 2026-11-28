@@ -1,0 +1,6 @@
+# DEV: names of the assetIds a client failed to spawn (kirusha log 2026-11-28).
+newgame
+waitgame 240
+wait 5
+assetid 58d314d35d059d42816dfcead94d80e8,571ece5aa0923f4167800efc4c2068fb
+quit

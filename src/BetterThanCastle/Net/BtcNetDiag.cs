@@ -318,7 +318,7 @@ public static class BtcNetDiag
 			{
 				BtcNetDiag.writer = new System.Threading.Thread(BtcNetDiag.WriterLoop);
 				BtcNetDiag.writer.IsBackground = true;
-				BtcNetDiag.writer.Name = "BtcNetDiagWriter";
+				BtcThreads.Keep(BtcNetDiag.writer, "BtcNetDiagWriter");
 				AppDomain.CurrentDomain.ProcessExit += delegate(object s, EventArgs a)
 				{
 					BtcNetDiag.WriteNow();

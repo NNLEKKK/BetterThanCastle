@@ -50,7 +50,7 @@ namespace BetterThanCastle
             _lateDone = false; LateEvent.Reset(); _lateN = late.Count;
             Thread th = new Thread(() => RunLate(harmony, late));
             th.IsBackground = true;
-            th.Name = "BtcLatePatches";
+            BtcThreads.Keep(th, "BtcLatePatches");
             th.Start();
         }
 

@@ -173,7 +173,7 @@ namespace BetterThanCastle
             EnsureId();
             if (_port != _base && _myId.IndexOf('-') < 0) _myId = _myId + "-" + (_port - _base);
             _run = true;
-            _rx = new Thread(RxLoop); _rx.IsBackground = true; _rx.Name = "BtcPresence"; _rx.Start();
+            _rx = new Thread(RxLoop); _rx.IsBackground = true; BtcThreads.Keep(_rx, "BtcPresence"); _rx.Start();
             Addresses();
             _nextBeacon = 0f; _nextUni = 0f; _nextHist = Time.unscaledTime + 2f;
             Status = "";
@@ -645,10 +645,30 @@ namespace BetterThanCastle
             {
                 UNetManager m = UNetManager.instance;
                 if (m == null) return;
-                NetworkClient c = m.ConnectToServer(ip, port);
-                if (c != null) { try { NetworkWaitingModalMenu.OpenAsClientSignal.Invoke(); } catch (Exception) { } }
+                // the waiting modal connects (WaitingModalPresenceJoinPatch): its vanilla body would connect a second time to the
+                // custom-server address (default 0.0.0.0) and fail the join
+                _modalIp = ip; _modalPort = port;
+                try { NetworkWaitingModalMenu.OpenAsClientSignal.Invoke(); } catch (Exception) { }
+                if (_modalIp != null)
+                {
+                    // the modal did not open at once (or no modal here): connect now, a late modal only wires its signals
+                    _modalIp = null; _modalDoneUntil = Time.unscaledTime + 5f;
+                    m.ConnectToServer(ip, port);
+                }
             }
             catch (Exception e) { BtcLog.Error("Presence", "join: " + e.Message); }
+        }
+
+        private static string _modalIp; private static int _modalPort; private static float _modalDoneUntil = -1f;
+
+        /// <summary>WaitingModalPresenceJoinPatch: true = a presence join owns this modal; ip null = already connected (wire only).</summary>
+        internal static bool TakeModalJoin(out string ip, out int port)
+        {
+            ip = _modalIp; port = _modalPort;
+            _modalIp = null;
+            if (ip != null) return true;
+            if (Time.unscaledTime < _modalDoneUntil) { _modalDoneUntil = -1f; return true; }
+            return false;
         }
 
         internal static void SendInvite(Peer p)

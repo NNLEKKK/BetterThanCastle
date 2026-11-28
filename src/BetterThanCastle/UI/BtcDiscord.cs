@@ -734,7 +734,7 @@ public static class BtcDiscord
 			BtcDiscord.nextPoll = 0f;
 			BtcDiscord.worker = new Thread(new ThreadStart(BtcDiscord.WorkerLoop));
 			BtcDiscord.worker.IsBackground = true;
-			BtcDiscord.worker.Name = "BTC-Discord";
+			BtcThreads.Keep(BtcDiscord.worker, "BTC-Discord");
 			BtcDiscord.worker.Start();
 		}
 	}

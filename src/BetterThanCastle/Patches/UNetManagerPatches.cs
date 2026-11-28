@@ -192,7 +192,16 @@ namespace BetterThanCastle.Patches
                       .Append(" connected=").Append(c.isConnected).Append("]");
                 }
                 BtcLog.Warn("Net", "client still active after Disconnect, shutting down " + (all != null ? all.Count : 0) + " leftover client(s):" + sb);
-                NetworkClient.ShutdownAll();
+                // one by one, never NetworkClient.ShutdownAll: that also runs ClientScene.Shutdown = clears every spawn handler the
+                // game registered once at boot (FactoryRegistrator: factions, NOISE_CONFIG ... "Failed to spawn server object" in the
+                // next match, factions missing on the client) and restarts NetworkTransport under live hosts (host id out of bound,
+                // native crash in NetworkTransport.Send from the own transport)
+                for (int guard = 0; all != null && all.Count > 0 && guard < 16; guard++)
+                {
+                    NetworkClient c = all[0];
+                    try { c.Shutdown(); } catch (Exception e) { BtcLog.Warn("Net", "leftover client shutdown: " + e.Message); }
+                    if (all.Count > 0 && ReferenceEquals(all[0], c)) all.RemoveAt(0);
+                }
             }
             catch (Exception e) { BtcLog.Error("Hook", "UNetManager.Disconnect postfix: " + e); }
         }
@@ -296,6 +305,8 @@ namespace BetterThanCastle.Patches
         private static bool Prefix(UNetManager __instance, NetworkConnection conn)
         {
             if (!BtcNetworkGate.Enabled) return true;
+            // a lobby kick of ours already ran this path (BtcNetManager.KickLobbyConn): the late transport event changes nothing
+            if (!BtcNetManager.FirstDisconnect(conn)) { BtcLog.Info("Net", "OnServerDisconnect conn " + conn.connectionId + ": already handled"); return false; }
             BtcLog.Info("Net", "OnServerDisconnect conn " + (conn != null ? conn.connectionId : -1) + " lastError=" + (conn != null ? conn.lastError.ToString() : "?"));
             try { BtcNetManager.BeforeServerDisconnect(__instance, conn); } catch (Exception e) { BtcLog.Error("Hook", "UNetManager.OnServerDisconnect pre: " + e); }
             // BCv2: decide first. The base call (NetworkManager -> DestroyPlayersForConnection) destroys the player's User object,
@@ -389,7 +400,12 @@ namespace BetterThanCastle.Patches
         private static void Postfix(NetworkLobbyManager __instance, NetworkClient __0)
         {
             UNetManager m = __instance as UNetManager;
-            if (m == null || !BtcNetworkGate.Enabled) return;
+            if (m == null) return;
+            // local only: the game registers its pooled spawn handlers once at boot; anything that cleared them (an old
+            // NetworkClient.ShutdownAll of ours) left the client unable to spawn factions. Re-registering is idempotent.
+            try { foreach (Brix.External.Factories.Factory f in Brix.External.Factories.Factory.GetFactories()) FactoryRegistrator.RegisterFactory(f); }
+            catch (Exception e) { BtcLog.Error("Hook", "OnStartClient factories: " + e.Message); }
+            if (!BtcNetworkGate.Enabled) return;
             try { BtcNetManager.OnStartClient(m, __0); }
             catch (Exception e) { BtcLog.Error("Hook", "UNetManager.OnStartClient: " + e); }
         }

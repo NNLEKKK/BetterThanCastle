@@ -36,7 +36,7 @@ namespace BetterThanCastle
         private const float LinkDeadWhileHostLoads = 120f;
         private const float PeerDropAfter = 60f;
         private const float PeerDropWhileLoading = 120f;
-        private const float LobbyDropAfter = 15f;
+        private const float LobbyDropAfter = 5f;   // user rule 2026-11-28: a player who left or crashed goes from the lobby at once
         private const float LinkOwnStallIgnore = 3f;
         private const float PauseRebroadcast = 1f;
         private const float RejoinFallback = 4f;
@@ -231,7 +231,7 @@ namespace BetterThanCastle
             if (InLobby(m) || BtcReplay.Mode == BtcReplay.State.Playing)
             {
                 if (s.hardPauseActive) SetHard(m, s, false, null);
-                if (InLobby(m)) { CloseByes(s); DropSilentLobbyPeers(s); }
+                if (InLobby(m)) { CloseByes(s); DropSilentLobbyPeers(s); ForceLobbyKicks(m); }
                 return;
             }
             bool selfLoading = SelfLoading(m, s);
@@ -269,7 +269,9 @@ namespace BetterThanCastle
                 NetworkConnection c = NetworkServer.connections[i];
                 Peer dp;
                 if (NotAPeer(c) || selfLoading || !s.peers.TryGetValue(c.connectionId, out dp) || !dp.seen) continue;
-                if (dp.silence > (BtcOwnTransport.ActiveFor(c) ? OwnTransportDeadAfter : PeerLoading(c, dp, rt) ? PeerDropWhileLoading : PeerDropAfter)) _tmpConns.Add(c);
+                // loading first: a client that crashed during the load raised no pause (loading peers never count as bad) and, with
+                // the own transport, the host waited 15 min for it while its queue grew (log 2026-11-28: 25k frames)
+                if (dp.silence > (PeerLoading(c, dp, rt) ? PeerDropWhileLoading : BtcOwnTransport.ActiveFor(c) ? OwnTransportDeadAfter : PeerDropAfter)) _tmpConns.Add(c);
             }
             for (int i = 0; i < _tmpConns.Count; i++) { DropStale(_tmpConns[i]); s.peers.Remove(_tmpConns[i].connectionId); }
 
@@ -454,7 +456,7 @@ namespace BetterThanCastle
                 NetworkConnection c = _tmpConns[i];
                 BtcLog.Warn("Net", "Server: lobby connection " + c.connectionId + " silent " + PeerSilence(c.connectionId).ToString("0.0") + " s (game closed or crashed): closing it");
                 s.peers.Remove(c.connectionId);
-                try { c.Disconnect(); } catch (Exception e) { BtcLog.Warn("Net", "lobby drop: " + e.Message); }
+                KickLobbyConn(c, "lobby drop");
             }
         }
 
@@ -692,9 +694,47 @@ namespace BetterThanCastle
                 NetworkConnection c = NetworkServer.connections[i];
                 if (c == null || !_byes.Contains(c.connectionId) || !c.isConnected) continue;
                 s.peers.Remove(c.connectionId);
-                try { c.Disconnect(); } catch (Exception e) { BtcLog.Warn("Net", "bye close: " + e.Message); }
+                KickLobbyConn(c, "bye close");
             }
             _byes.Clear();
+        }
+
+        // lobby kicks waiting for the transport's disconnect event: a crashed peer sends no disconnect packet, and closing the link
+        // from our side raised no OnServerDisconnect either, so its lobby row stayed ("phantom players" after leaving / crashing)
+        private const float LobbyKickEventWait = 1f;
+        private static readonly List<KeyValuePair<NetworkConnection, float>> _lobbyKicks = new List<KeyValuePair<NetworkConnection, float>>();
+        private static readonly List<NetworkConnection> _discDone = new List<NetworkConnection>();
+
+        /// <summary>UNetManager.OnServerDisconnect prefix: false = this connection already went through it.</summary>
+        internal static bool FirstDisconnect(NetworkConnection c)
+        {
+            if (c == null) return true;
+            if (_discDone.Contains(c)) return false;
+            _discDone.Add(c);
+            if (_discDone.Count > 64) _discDone.RemoveAt(0);
+            return true;
+        }
+
+        private static void KickLobbyConn(NetworkConnection c, string why)
+        {
+            try { c.Disconnect(); } catch (Exception e) { BtcLog.Warn("Net", why + ": " + e.Message); }
+            _lobbyKicks.Add(new KeyValuePair<NetworkConnection, float>(c, Time.realtimeSinceStartup + LobbyKickEventWait));
+        }
+
+        /// <summary>Lobby: no disconnect event a second after our close -> run the vanilla disconnect path now (removes the row).</summary>
+        private static void ForceLobbyKicks(UNetManager m)
+        {
+            if (_lobbyKicks.Count == 0) return;
+            float now = Time.realtimeSinceStartup;
+            for (int i = _lobbyKicks.Count - 1; i >= 0; i--)
+            {
+                if (now < _lobbyKicks[i].Value) continue;
+                NetworkConnection c = _lobbyKicks[i].Key;
+                _lobbyKicks.RemoveAt(i);
+                if (_discDone.Contains(c)) continue;
+                BtcLog.Warn("Net", "Server: no disconnect event for lobby connection " + c.connectionId + ": removing its player now");
+                try { m.OnServerDisconnect(c); } catch (Exception e) { BtcLog.Error("Net", "lobby kick: " + e.Message); }
+            }
         }
 
         private static void OnSessionEndReceived(UNetManager m)

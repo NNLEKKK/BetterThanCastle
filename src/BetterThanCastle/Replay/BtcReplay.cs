@@ -571,7 +571,7 @@ public static class BtcReplay
 					BtcTimer.OnRecordStart();
 					BtcReplay.wThread = new Thread(new ThreadStart(BtcReplay.WriterLoop));
 					BtcReplay.wThread.IsBackground = true;
-					BtcReplay.wThread.Name = "BtcReplayWriter";
+					BtcThreads.Keep(BtcReplay.wThread, "BtcReplayWriter");
 					BtcReplay.wThread.Start();
 					BtcReplay.StartSnapshot();
 					BtcReplay.mainConn = BtcReplay.AddRecConn(0);
@@ -2071,7 +2071,7 @@ public static class BtcReplay
 				BtcReplay.snapDone = true;
 			});
 			BtcReplay.snapThread.IsBackground = true;
-			BtcReplay.snapThread.Name = "BtcReplaySnap";
+			BtcThreads.Keep(BtcReplay.snapThread, "BtcReplaySnap");
 			BtcReplay.snapThread.Start();
 		}
 		catch (Exception arg)

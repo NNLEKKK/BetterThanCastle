@@ -55,7 +55,7 @@ namespace BetterThanCastle
                 _thread = new Thread(Work);
                 _thread.IsBackground = true;
                 _thread.Priority = System.Threading.ThreadPriority.BelowNormal;
-                _thread.Name = "BtcJsonWarm";
+                BtcThreads.Keep(_thread, "BtcJsonWarm");
                 _thread.Start();
             }
         }
